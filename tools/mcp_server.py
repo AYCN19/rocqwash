@@ -16,10 +16,11 @@ Interface.  `python -I mcp_server.py [--stdio] [--http PORT [--http-host HOST]]
   root and answers one compact JSON-RPC 2.0 object per request (contract:
   docs/mcp.md; the HTTP binding and auth posture in the extended contract).
 Dependencies.  Python 3 standard library only (argparse, atexit,
-  collections, hashlib [selftest digest], hmac [selftest token gate],
-  http.client [selftest smoke only], http.server, json, os, signal
-  [POSIX tree kill], subprocess, sys, tempfile [task artifacts], time,
-  threading); registered CLIs resolve under ROCWASH_HOME.
+  base64 [upload intake], collections, hashlib [digest faces], hmac
+  [selftest token gate], http.client [selftest smoke only], http.server,
+  json, os, signal [POSIX tree kill], shutil [selftest temp cleanup],
+  subprocess, sys, tempfile [task artifacts], time, threading);
+  registered CLIs resolve under ROCWASH_HOME.
 Evidence.  tests/t_mcp_face.py asserts the 68-name roster and the wire
   contract; --selftest self-proofs the frozen interface-shape and
   dispatcher round-trip vectors (initialize with the repository version
@@ -94,14 +95,46 @@ Exit-codes.  0 green (selftest pass, --help, stdin end of file); 1 selftest
 #   authentication unless ROCWASH_MCP_TOKEN is configured - then every
 #   POST must carry X-ROCQWASH-TOKEN or Authorization: Bearer, else 401;
 #   unconfigured prints one loud auth-disabled warning at startup and
-#   stays open, never fail-closed); GET /mcp answers 405 with a plain
-#   hint, other methods and paths answer 404, and a malformed body
-#   answers a JSON-RPC parse-error object, never a traceback; an
-#   internal Mcp-Session-Id response header rides the streamable-style
-#   response.
+#   stays open, never fail-closed); --http 0 binds an OS-assigned
+#   ephemeral port and prints the bound port on the ready line (the
+#   suite's face; a predictable port stays the operator's choice); GET
+#   /mcp answers 405 with a plain hint, other methods and paths answer
+#   404, and a malformed body answers a JSON-RPC parse-error object,
+#   never a traceback; an internal Mcp-Session-Id response header rides
+#   the streamable-style response.
 # Transport resilience: --stdio --http PORT serves both faces in one
 #   process, so a dead stdio pipe or a dead HTTP session costs one
 #   transport, never the tool registry.
+# HTTP upload face (M-U11..U13): POST /upload on the same HTTP listener,
+#   an HTTP-only intake channel, never an MCP tool (the roster count is
+#   untouched).  The request is one JSON object {class, data, sha256,
+#   [sha256_source]}: class = the declared extension token, data = the
+#   file bytes in strict standard base64, sha256 = the declared digest,
+#   sha256_source = an optional second declared digest.  The ingest law:
+#   a sha256 and sha256_source that are both present and disagree is the
+#   typed digest-ambiguity refusal (fail-loud, never a silent pick of one
+#   source); a sha256 that disagrees with the freshly computed digest of
+#   the decoded bytes is the typed digest-mismatch refusal; a payload
+#   past the size cap (ROCWASH_UPLOAD_MAX_BYTES, default 20 MB) is the
+#   typed policy-size refusal; a class on the executable blacklist is
+#   policy-executable; a class off the whitelist (.vo/.log/.json/.glob/
+#   .txt) is policy-extension (the executable check runs first so the
+#   sharper security reason is the one reported).  An accepted upload
+#   writes the bytes to the intake directory (env ROCWASH_UPLOAD_DIR,
+#   default <ROCWASH_HOME>/uploads, created on demand; on the default
+#   path the repository .gitignore gains an uploads/ line when missing)
+#   under the content-addressed name <sha256>.<class>, appends one
+#   pure-fact ledger line {ts, class, sha256, md5, bytes, path} to
+#   docs/uploads-ledger.jsonl (env ROCWASH_UPLOAD_LEDGER), and answers
+#   {ok, path, md5, bytes, sha256, class} - path and digests only, never
+#   the content (large payloads bypass the chat context).  The token gate
+#   is the same per-request gate the /mcp face answers to, checked
+#   independently per endpoint: the upload face neither bypasses the MCP
+#   gate nor weakens it, and an unauthenticated POST answers 401 exactly
+#   as on /mcp.  Protocol status (as-is): the upstream MCP specification
+#   marks its attachment/upload face coming soon; this is the
+#   repository-local HTTP face, not an MCP protocol feature, and
+#   alignment with the upstream protocol is deferred until its GA.
 # Server self-description: the initialize response serverInfo carries a
 #   repository block next to name and version - head_sha, tag,
 #   census_count, selftest_digest, each a {value, basis} pair measured at
@@ -120,6 +153,7 @@ Exit-codes.  0 green (selftest pass, --help, stdin end of file); 1 selftest
 
 import argparse
 import atexit
+import base64
 import collections
 import hashlib
 import hmac
@@ -128,6 +162,7 @@ import http.server
 import json
 import os
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -151,6 +186,34 @@ HTTP_SESSION_HEADER = "Mcp-Session-Id"
 HTTP_SMOKE_ENV = "ROCQWASH_MCP_HTTP_SMOKE"
 AUTH_TOKEN_ENV = "ROCWASH_MCP_TOKEN"
 HTTP_MAX_BODY_BYTES = 32 * 1024 * 1024
+# M-U11 upload face: HTTP-only intake endpoint on the same listener,
+# never an MCP tool (the roster count and EXPECTED_TOOLS stay untouched).
+UPLOAD_ENDPOINT_PATH = "/upload"
+UPLOAD_DIR_ENV = "ROCWASH_UPLOAD_DIR"
+UPLOAD_LEDGER_ENV = "ROCWASH_UPLOAD_LEDGER"
+UPLOAD_MAX_BYTES_ENV = "ROCWASH_UPLOAD_MAX_BYTES"
+UPLOAD_MAX_BYTES_DEFAULT = 20 * 1024 * 1024
+UPLOAD_LEDGER_PARTS = ("docs", "uploads-ledger.jsonl")
+# M-U13 type/size policy: the whitelist is the only allowed family, the
+# executable blacklist is defense in depth checked first so the sharper
+# security reason is the one reported (a .exe upload answers
+# policy-executable, never the weaker policy-extension).
+UPLOAD_ALLOWED_EXTENSIONS = (".vo", ".log", ".json", ".glob", ".txt")
+UPLOAD_EXECUTABLE_EXTENSIONS = (
+    ".exe", ".dll", ".bat", ".cmd", ".ps1", ".psm1", ".sh", ".py", ".pyc",
+    ".pyo", ".pyd", ".js", ".mjs", ".cjs", ".vbs", ".wsf", ".scr", ".com",
+    ".msi", ".jar", ".rb", ".pl", ".php", ".so", ".dylib", ".elf", ".bin",
+)
+# Typed refusal reason codes (docs/mcp.md section 5c); bad-request and
+# upload-dir-unresolved cover the request-shape and operator-env faces
+# outside the five policy reasons named by the ticket.
+UPLOAD_REASON_BAD_REQUEST = "bad-request"
+UPLOAD_REASON_EXTENSION = "policy-extension"
+UPLOAD_REASON_SIZE = "policy-size"
+UPLOAD_REASON_EXECUTABLE = "policy-executable"
+UPLOAD_REASON_DIGEST_MISMATCH = "digest-mismatch"
+UPLOAD_REASON_DIGEST_AMBIGUITY = "digest-ambiguity"
+UPLOAD_REASON_DIR_UNRESOLVED = "upload-dir-unresolved"
 # Frozen selftest vector: the M2 roster (25 standing specs, six M1
 # additions, eleven M2 ticket additions, the tree_audit registration
 # increment, the axiom_sweep registration increment, the claim_watch
@@ -4605,8 +4668,15 @@ def _selftest():
     ROCWASH_MCP_HTTP_SMOKE=1 against one ephemeral loopback server.
     V9, the task-registry vectors of the M-U async-task increment, runs
     offline and in process (admission law, verdict law, tail bound, lane
-    enum pin) with no lane child ever spawned.
-    Zero stdin read, zero writes, and zero sockets in the default face.
+    enum pin) with no lane child ever spawned.  V11, the upload-face
+    vectors of the M-U11..U13 HTTP intake increment, runs offline and in
+    process through the same _upload_handle_body face the /upload
+    endpoint serves (policy table, digest ambiguity/mismatch law, size
+    cap, happy-path ingest with ledger and .gitignore faces), every
+    filesystem touch under one system temp directory, the env pins
+    restored in-block.
+    Zero stdin read, zero repository writes, and zero sockets in the
+    default face.
     The roster count is a
     frozen vector (the M2 roster: 25 standing specs, six M1 additions,
     eleven M2 ticket additions, the tree_audit registration increment,
@@ -5267,6 +5337,345 @@ def _selftest():
         _ELICITATION_BY_NONCE.update(saved_nonce)
         _ELICITATION_BY_DIGEST.update(saved_digest)
 
+    # V11 upload-face vectors (M-U11..U13; offline, in process, no
+    # socket): the frozen policy table, the class normalization, the
+    # digest ambiguity/mismatch law, the size cap, the closed request
+    # shape, one full happy-path ingest (stored bytes, content-addressed
+    # name, the pure-fact ledger line, the no-content response), the
+    # default-path .gitignore append, and the zero-new-tools roster face.
+    # Every filesystem touch lands under one system temp directory and
+    # the four env pins are restored in-block, so the default selftest
+    # writes zero repository bytes.
+    saved_upload_dir = os.environ.get(UPLOAD_DIR_ENV)
+    saved_upload_ledger = os.environ.get(UPLOAD_LEDGER_ENV)
+    saved_upload_max = os.environ.get(UPLOAD_MAX_BYTES_ENV)
+    saved_home = os.environ.get(HOME_ENV)
+    v11_tmp = tempfile.mkdtemp(prefix="mcp-selftest-upload-")
+    try:
+        v11_dir = os.path.join(v11_tmp, "intake")
+        v11_ledger = os.path.join(v11_tmp, "uploads-ledger.jsonl")
+        os.environ[UPLOAD_DIR_ENV] = v11_dir
+        os.environ[UPLOAD_LEDGER_ENV] = v11_ledger
+        os.environ.pop(UPLOAD_MAX_BYTES_ENV, None)
+
+        def _v11_request(content, cls="json", sha=None, source=None):
+            request = {
+                "class": cls,
+                "data": base64.b64encode(content).decode("ascii"),
+                "sha256": (
+                    sha if sha is not None
+                    else hashlib.sha256(content).hexdigest()
+                ),
+            }
+            if source is not None:
+                request["sha256_source"] = source
+            return json.dumps(request).encode("utf-8")
+
+        def _v11_files():
+            if not os.path.isdir(v11_dir):
+                return []
+            return sorted(os.listdir(v11_dir))
+
+        def _v11_records():
+            if not os.path.isfile(v11_ledger):
+                return []
+            with open(v11_ledger, "r", encoding="utf-8") as handle:
+                return [json.loads(line) for line in handle if line.strip()]
+
+        check(
+            "V11 whitelist frozen",
+            UPLOAD_ALLOWED_EXTENSIONS
+            == (".vo", ".log", ".json", ".glob", ".txt"),
+            "the M-U13 whitelist drifted from the frozen five",
+        )
+        check(
+            "V11 blacklist carries the executable family",
+            all(ext in UPLOAD_EXECUTABLE_EXTENSIONS for ext in (
+                ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".py",
+                ".pyc", ".js",
+            )),
+            "the M-U13 executable blacklist lost a named family",
+        )
+        check(
+            "V11 whitelist and blacklist disjoint",
+            not (set(UPLOAD_ALLOWED_EXTENSIONS) & set(UPLOAD_EXECUTABLE_EXTENSIONS)),
+            "a class cannot be both allowed and executable",
+        )
+        check(
+            "V11 size cap default is 20 MB",
+            UPLOAD_MAX_BYTES_DEFAULT == 20 * 1024 * 1024,
+            "the default cap drifted from 20 MB",
+        )
+        check(
+            "V11 endpoint path",
+            UPLOAD_ENDPOINT_PATH == "/upload"
+            and UPLOAD_ENDPOINT_PATH != HTTP_ENDPOINT_PATH,
+            "the upload endpoint must be /upload on the same listener",
+        )
+
+        check(
+            "V11 class normalization",
+            _upload_normalize_class("JSON") == "json"
+            and _upload_normalize_class(".Json") == "json"
+            and _upload_normalize_class("json") == "json"
+            and _upload_normalize_class("vo") == "vo",
+            "the class token normalizes to one lowercase extension token",
+        )
+        check(
+            "V11 class rejects malformed tokens",
+            _upload_normalize_class("") is None
+            and _upload_normalize_class(None) is None
+            and _upload_normalize_class("a/b") is None
+            and _upload_normalize_class("json.txt") is None
+            and _upload_normalize_class("x" * 25) is None,
+            "path separators, double extensions, and oversized tokens are "
+            "the bad-request face, never a policy guess",
+        )
+
+        for token in ("exe", "EXE", ".bat", "sh", "py", "js"):
+            check(
+                "V11 executable {0}".format(token),
+                _upload_policy_reason(_upload_normalize_class(token))
+                == UPLOAD_REASON_EXECUTABLE,
+                "the executable blacklist must answer policy-executable "
+                "(checked first, the sharper security reason)",
+            )
+        for token in ("zip", "csv", "md", "pdf", "yaml"):
+            check(
+                "V11 extension {0}".format(token),
+                _upload_policy_reason(token) == UPLOAD_REASON_EXTENSION,
+                "a class off the whitelist must answer policy-extension",
+            )
+        for token in ("vo", "log", "json", "glob", "txt"):
+            check(
+                "V11 allowed {0}".format(token),
+                _upload_policy_reason(token) is None,
+                "a whitelisted class must pass the policy gate",
+            )
+
+        content = b'{"v": 11, "probe": "upload-selftest"}'
+        good_sha = hashlib.sha256(content).hexdigest()
+        other_sha = hashlib.sha256(b"other bytes entirely").hexdigest()
+        status, payload = _upload_handle_body(
+            _v11_request(content, source=other_sha))
+        check(
+            "V11 ambiguity refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_DIGEST_AMBIGUITY
+            and not os.path.isdir(v11_dir),
+            "sha256 and sha256_source both declared and disagreeing is the "
+            "fail-loud digest-ambiguity refusal even when sha256 is the "
+            "correct digest (never a silent pick of one source); nothing "
+            "is written",
+        )
+        status, payload = _upload_handle_body(
+            _v11_request(content, sha=other_sha))
+        check(
+            "V11 mismatch refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_DIGEST_MISMATCH,
+            "a declared sha256 that disagrees with the freshly computed "
+            "digest is the typed digest-mismatch refusal",
+        )
+        status, payload = _upload_handle_body(
+            _v11_request(content, cls="exe"))
+        check(
+            "V11 executable refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_EXECUTABLE,
+            "an executable class is policy-executable even though it is "
+            "also off the whitelist",
+        )
+        status, payload = _upload_handle_body(
+            _v11_request(content, cls="zip"))
+        check(
+            "V11 extension refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_EXTENSION,
+            "a class off the whitelist is policy-extension",
+        )
+        os.environ[UPLOAD_MAX_BYTES_ENV] = "16"
+        status, payload = _upload_handle_body(_v11_request(content))
+        check(
+            "V11 size refusal",
+            status == 413
+            and payload["error"]["reason"] == UPLOAD_REASON_SIZE,
+            "a payload past the env cap is the typed policy-size refusal",
+        )
+        os.environ.pop(UPLOAD_MAX_BYTES_ENV, None)
+        status, payload = _upload_handle_body(b"definitely not json")
+        check(
+            "V11 bad body refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_BAD_REQUEST,
+            "a body that is not one JSON object is the typed bad-request",
+        )
+        status, payload = _upload_handle_body(
+            json.dumps({
+                "class": "json", "data": "not*valid*base64!!",
+                "sha256": good_sha,
+            }).encode("utf-8"))
+        check(
+            "V11 bad base64 refusal",
+            status == 400
+            and payload["error"]["reason"] == UPLOAD_REASON_BAD_REQUEST,
+            "data that is not strict standard base64 is refused loudly",
+        )
+
+        status, payload = _upload_handle_body(_v11_request(content))
+        expected_md5 = hashlib.md5(content).hexdigest()
+        expected_path = os.path.join(v11_dir, good_sha + ".json")
+        check(
+            "V11 accepted shape",
+            status == 200
+            and payload.get("ok") is True
+            and payload.get("path") == expected_path
+            and payload.get("md5") == expected_md5
+            and payload.get("bytes") == len(content)
+            and payload.get("sha256") == good_sha
+            and payload.get("class") == "json",
+            "an accepted upload answers {ok, path, md5, bytes, sha256, "
+            "class} with the content-addressed intake path",
+        )
+        stored = b""
+        if os.path.isfile(expected_path):
+            with open(expected_path, "rb") as handle:
+                stored = handle.read()
+        check(
+            "V11 stored bytes exact",
+            stored == content,
+            "the intake file must carry exactly the decoded bytes",
+        )
+        check(
+            "V11 response carries no content",
+            "upload-selftest" not in json.dumps(payload),
+            "the response carries the path and the digests only, never the "
+            "content (large payloads bypass the chat context)",
+        )
+        records = _v11_records()
+        check(
+            "V11 ledger pure facts",
+            len(records) == 1
+            and sorted(records[0].keys())
+            == ["bytes", "class", "md5", "path", "sha256", "ts"]
+            and records[0]["md5"] == expected_md5
+            and records[0]["bytes"] == len(content)
+            and records[0]["path"] == expected_path,
+            "the ledger line is exactly {ts, class, sha256, md5, bytes, "
+            "path}, keyed by md5 and bytes",
+        )
+        status, payload = _upload_handle_body(_v11_request(content))
+        check(
+            "V11 re-upload content-addressed",
+            status == 200 and payload.get("path") == expected_path
+            and len(_v11_files()) == 1 and len(_v11_records()) == 2,
+            "identical content re-uploads land on the same sha256 name; "
+            "every accepted upload appends its own ledger line",
+        )
+        status, payload = _upload_handle_body(
+            _v11_request(content, sha=good_sha.upper()))
+        check(
+            "V11 uppercase digest accepted at the gate",
+            status == 200 and payload.get("path") == expected_path
+            and len(_v11_files()) == 1,
+            "the digest comparison is case-insensitive over the hex; the "
+            "same content lands on the same content-addressed name",
+        )
+
+        # V11 default-path face: with the intake env cleared and HOME
+        # pinned at a temp repository root, the ingest materializes
+        # <home>/uploads and the temp .gitignore gains exactly one
+        # uploads/ line, idempotent on the second ingest.
+        v11_home = os.path.join(v11_tmp, "repo")
+        os.makedirs(v11_home)
+        os.environ[HOME_ENV] = v11_home
+        os.environ.pop(UPLOAD_DIR_ENV, None)
+        status, payload = _upload_handle_body(_v11_request(content))
+        check(
+            "V11 default dir ingest",
+            status == 200
+            and payload.get("path")
+            == os.path.join(v11_home, "uploads", good_sha + ".json")
+            and os.path.isfile(payload.get("path", "")),
+            "the default intake path is <ROCWASH_HOME>/uploads",
+        )
+        v11_gitignore = os.path.join(v11_home, ".gitignore")
+        with open(v11_gitignore, "r", encoding="utf-8") as handle:
+            gi_lines = [line.strip() for line in handle if line.strip()]
+        check(
+            "V11 gitignore gains uploads/",
+            gi_lines.count("uploads/") == 1,
+            "the default-path ingest appends one uploads/ ignore line",
+        )
+        _upload_handle_body(_v11_request(content))
+        with open(v11_gitignore, "r", encoding="utf-8") as handle:
+            gi_lines = [line.strip() for line in handle if line.strip()]
+        check(
+            "V11 gitignore idempotent",
+            gi_lines.count("uploads/") == 1,
+            "a second ingest must not duplicate the ignore line",
+        )
+        # V11 env-pinned face: with the intake dir pinned again, the
+        # (now present) repository .gitignore is not touched further.
+        os.environ[UPLOAD_DIR_ENV] = v11_dir
+        _upload_handle_body(_v11_request(content))
+        with open(v11_gitignore, "r", encoding="utf-8") as handle:
+            gi_lines = [line.strip() for line in handle if line.strip()]
+        check(
+            "V11 env-pinned dir leaves the gitignore alone",
+            gi_lines.count("uploads/") == 1,
+            "an env-pinned intake directory writes zero repository bytes",
+        )
+        # V11 unresolved face: neither env resolves, the server refuses
+        # loudly instead of guessing a write root.
+        os.environ.pop(UPLOAD_DIR_ENV, None)
+        os.environ.pop(HOME_ENV, None)
+        status, payload = _upload_handle_body(_v11_request(content))
+        check(
+            "V11 dir unresolved",
+            status == 500
+            and payload["error"]["reason"] == UPLOAD_REASON_DIR_UNRESOLVED,
+            "no intake directory resolvable is the typed "
+            "upload-dir-unresolved refusal, never a guessed path",
+        )
+
+        # V11 zero-new-tools face: the upload endpoint is HTTP-only; no
+        # spec name carries it and no name or schema mentions the
+        # endpoint path (the roster count is V1's frozen vector and stays
+        # untouched; the word "upload" inside unrelated descriptions, for
+        # example release_chain's per-asset upload stage, is not the
+        # endpoint, so only the exact path token is scanned).
+        v11_surfaces = "\n".join(
+            [str(spec.get("name", "")) for spec in TOOL_SPECS]
+            + [json.dumps(spec.get("schema", {}), sort_keys=True)
+               for spec in TOOL_SPECS]
+        )
+        check(
+            "V11 upload is not a tool",
+            UPLOAD_ENDPOINT_PATH not in v11_surfaces
+            and not any("upload" in str(spec.get("name", ""))
+                        for spec in TOOL_SPECS),
+            "the upload face must never enter the tool registry",
+        )
+    finally:
+        if saved_upload_dir is None:
+            os.environ.pop(UPLOAD_DIR_ENV, None)
+        else:
+            os.environ[UPLOAD_DIR_ENV] = saved_upload_dir
+        if saved_upload_ledger is None:
+            os.environ.pop(UPLOAD_LEDGER_ENV, None)
+        else:
+            os.environ[UPLOAD_LEDGER_ENV] = saved_upload_ledger
+        if saved_upload_max is None:
+            os.environ.pop(UPLOAD_MAX_BYTES_ENV, None)
+        else:
+            os.environ[UPLOAD_MAX_BYTES_ENV] = saved_upload_max
+        if saved_home is None:
+            os.environ.pop(HOME_ENV, None)
+        else:
+            os.environ[HOME_ENV] = saved_home
+        shutil.rmtree(v11_tmp, ignore_errors=True)
+
     if failures:
         for line in failures:
             sys.stderr.write("MCP-SERVER-SELFTEST FAIL {0}\n".format(line))
@@ -5371,10 +5780,13 @@ class _McpHttpHandler(http.server.BaseHTTPRequestHandler):
     Contract: POST /mcp with one JSON-RPC 2.0 object as the body, one
     application/json envelope back (202 Accepted with an empty body for
     a notification), and an Mcp-Session-Id response header carrying an
-    internal session id.  GET /mcp answers 405 with a plain hint; every
-    other method and path answers 404; a malformed body answers a
-    JSON-RPC parse-error object, never a traceback.  Dispatch runs under
-    the same fail-loud guard as the stdio loop.
+    internal session id.  POST /upload is the M-U11 HTTP-only upload
+    intake endpoint (docs/mcp.md section 5c), answered by the same
+    per-request token gate.  GET answers 405 with a plain hint on both
+    endpoints; every other method and path answers 404; a malformed body
+    answers a JSON-RPC parse-error object on /mcp and a typed refusal on
+    /upload, never a traceback.  Dispatch runs under the same fail-loud
+    guard as the stdio loop.
     """
 
     server_version = SERVER_NAME + "/" + SERVER_VERSION
@@ -5443,7 +5855,11 @@ class _McpHttpHandler(http.server.BaseHTTPRequestHandler):
     # -- the method faces -------------------------------------------
 
     def do_POST(self):
-        if self._split_path() != HTTP_ENDPOINT_PATH:
+        path = self._split_path()
+        if path == UPLOAD_ENDPOINT_PATH:
+            self._handle_upload_post()
+            return
+        if path != HTTP_ENDPOINT_PATH:
             self._read_declared_body()
             self._respond_hint(
                 404,
@@ -5493,8 +5909,65 @@ class _McpHttpHandler(http.server.BaseHTTPRequestHandler):
         else:
             self._respond_json(status, response, session_id)
 
+    def _handle_upload_post(self):
+        """The M-U11 upload endpoint face: POST /upload with one JSON
+        object {class, data, sha256, [sha256_source]}.  The token gate is
+        the same per-request gate the /mcp face answers to, checked here
+        independently - the upload channel neither bypasses the MCP gate
+        nor is it bypassed through the MCP face (M-U11 gate independence).
+        The body-length discipline is the transport's own (the 32 MB
+        request cap stays in force ahead of the upload policy cap); the
+        ingest law, the policy table, and the ledger live in
+        _upload_handle_body, the one face the offline selftest vectors
+        drive too."""
+        auth_reason = _http_auth_failure(self.headers)
+        if auth_reason is not None:
+            self._read_declared_body()
+            self._respond_hint(
+                401,
+                "Unauthorized ({0}): the ROCQWASH_MCP_TOKEN gate is "
+                "configured; carry the X-ROCQWASH-TOKEN header (or "
+                "Authorization: Bearer <token>).".format(auth_reason),
+            )
+            return
+        length_header = self.headers.get("Content-Length")
+        if length_header is None:
+            body = b""
+        else:
+            try:
+                length = int(length_header)
+            except ValueError:
+                self._respond_hint(
+                    400, "Bad Request: Content-Length is not an integer."
+                )
+                return
+            if length < 0:
+                self._respond_hint(400, "Bad Request: Content-Length is negative.")
+                return
+            if length > HTTP_MAX_BODY_BYTES:
+                self._respond_hint(
+                    413,
+                    "Payload Too Large: the request body cap is {0} bytes.".format(
+                        HTTP_MAX_BODY_BYTES
+                    ),
+                    extra_headers=(("Connection", "close"),),
+                )
+                return
+            body = self.rfile.read(length)
+        status, payload = _upload_handle_body(body)
+        self._respond_json(status, payload)
+
     def do_GET(self):
         self._read_declared_body()
+        if self._split_path() == UPLOAD_ENDPOINT_PATH:
+            self._respond_hint(
+                405,
+                "Method Not Allowed: POST the upload request (application/"
+                "json) to {0}; this endpoint serves the upload intake, not "
+                "protocol JSON.".format(UPLOAD_ENDPOINT_PATH),
+                extra_headers=(("Allow", "POST"),),
+            )
+            return
         if self._split_path() == HTTP_ENDPOINT_PATH:
             self._respond_hint(
                 405,
@@ -5586,6 +6059,310 @@ def _http_handle_body(raw):
     return 200, response
 
 
+# ---- M-U11..U13 HTTP upload face: one intake endpoint, never a tool ----
+# The /upload face is HTTP-only (roster untouched); the ingest law and
+# the policy table live in module functions so the offline selftest
+# vectors and the socket-level suite drive the exact same face the HTTP
+# handler serves.  _upload_handle_body is the single shared face: one
+# request body in, one (status, payload) out, never raises.
+
+
+def _upload_normalize_class(value):
+    """Normalize the declared class to the bare extension token ("json",
+    ".JSON" -> "json"); None when the value is not one clean extension
+    token (a short token over the letters, the digits, and the "_" sign;
+    at most one leading dot; no path separators, no double extensions)."""
+    if not isinstance(value, str) or not value:
+        return None
+    token = value[1:] if value.startswith(".") else value
+    if not 1 <= len(token) <= 24:
+        return None
+    if not all(ch.isalnum() or ch == "_" for ch in token):
+        return None
+    return token.lower()
+
+
+def _upload_max_bytes():
+    """The M-U13 size cap: env ROCWASH_UPLOAD_MAX_BYTES when it carries a
+    positive integer, else the 20 MB default; an unparsable value falls
+    back to the default with one stderr note (the serving face never
+    guesses past the operator, it says what it did)."""
+    raw = os.environ.get(UPLOAD_MAX_BYTES_ENV, "")
+    if not raw:
+        return UPLOAD_MAX_BYTES_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        _log(
+            "invalid {0}={1!r}; using the default {2} byte cap".format(
+                UPLOAD_MAX_BYTES_ENV, raw, UPLOAD_MAX_BYTES_DEFAULT
+            )
+        )
+        return UPLOAD_MAX_BYTES_DEFAULT
+    if value <= 0:
+        _log(
+            "non-positive {0}={1!r}; using the default {2} byte cap".format(
+                UPLOAD_MAX_BYTES_ENV, raw, UPLOAD_MAX_BYTES_DEFAULT
+            )
+        )
+        return UPLOAD_MAX_BYTES_DEFAULT
+    return value
+
+
+def _upload_policy_reason(ext_token):
+    """The M-U13 extension policy verdict: policy-executable on the
+    executable blacklist (checked first, the sharper security reason),
+    policy-extension off the whitelist, None when allowed.  The check
+    runs on the normalized lowercase token, so ".EXE" and "exe" are the
+    same refusal."""
+    dotted = "." + ext_token
+    if dotted in UPLOAD_EXECUTABLE_EXTENSIONS:
+        return UPLOAD_REASON_EXECUTABLE
+    if dotted not in UPLOAD_ALLOWED_EXTENSIONS:
+        return UPLOAD_REASON_EXTENSION
+    return None
+
+
+def _upload_dir():
+    """The intake directory: env ROCWASH_UPLOAD_DIR when set (a suite or
+    an operator pins it outside the repository), else the default
+    <ROCWASH_HOME>/uploads.  Returns (path, is_default); (None, False)
+    when neither env resolves - the caller refuses loudly instead of
+    guessing a path."""
+    override = os.environ.get(UPLOAD_DIR_ENV, "")
+    if override:
+        return override, False
+    home = os.environ.get(HOME_ENV, "")
+    if home:
+        return os.path.join(home, "uploads"), True
+    return None, False
+
+
+def _upload_ensure_gitignore(repo_root):
+    """On the default intake path only: give the repository .gitignore an
+    uploads/ line when it lacks one (created when the file itself is
+    absent).  Idempotent by line scan; never runs when the intake
+    directory was pinned by env (a suite run must write zero repository
+    bytes).  A write failure is one stderr note, never a serving fault."""
+    gitignore = os.path.join(repo_root, ".gitignore")
+    try:
+        lines = []
+        if os.path.isfile(gitignore):
+            with open(gitignore, "r", encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+        if any(line.strip() == "uploads/" for line in lines):
+            return
+        with open(gitignore, "a", encoding="utf-8") as handle:
+            if lines and lines[-1].strip():
+                handle.write("\n")
+            handle.write("uploads/\n")
+        _log("upload intake: added the uploads/ ignore line to {0}".format(gitignore))
+    except OSError as exc:
+        _log("upload intake gitignore update failed: {0!r}".format(exc))
+
+
+def _upload_ledger_path():
+    """The upload ledger path: env override first, then
+    <ROCWASH_HOME>/docs/uploads-ledger.jsonl; None when neither resolves
+    (the record is dropped with one stderr note, never a guessed path)."""
+    override = os.environ.get(UPLOAD_LEDGER_ENV, "")
+    if override:
+        return override
+    home = os.environ.get(HOME_ENV, "")
+    if home:
+        return os.path.join(home, *UPLOAD_LEDGER_PARTS)
+    return None
+
+
+def _upload_ledger_append(record):
+    """M-U12 accounting: one append-only JSONL line of pure facts (ts,
+    class, sha256, md5, bytes, path) per accepted upload - what landed,
+    never a self-verdict and never content.  A write failure is one
+    stderr note (the accepted upload itself is already durable), never a
+    silent pretend."""
+    path = _upload_ledger_path()
+    if path is None:
+        _log(
+            "upload ledger dropped (no ledger path): md5={0} bytes={1}".format(
+                record.get("md5"), record.get("bytes")
+            )
+        )
+        return
+    try:
+        parent = os.path.dirname(path)
+        if parent and not os.path.isdir(parent):
+            os.makedirs(parent)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+    except OSError as exc:
+        _log("upload ledger write failed: {0!r}".format(exc))
+
+
+def _upload_refusal(status, reason, message):
+    """One typed refusal body: {ok:false, error:{reason, message}}; the
+    reason code is the machine-checkable token (docs/mcp.md section 5c),
+    the message is the human face."""
+    return status, {
+        "ok": False,
+        "error": {"reason": reason, "message": message},
+    }
+
+
+def _upload_handle_body(raw):
+    """One HTTP upload request body in, one (status, payload) out.
+
+    The M-U11..U13 ingest law, frozen check order (docs/mcp.md section
+    5c): request shape (bad-request), dual-digest ambiguity
+    (digest-ambiguity - both sha256 and sha256_source present and
+    disagreeing is a fail-loud refusal, never a silent pick of one
+    source), base64 decode (bad-request), size cap (policy-size),
+    executable blacklist (policy-executable), whitelist (policy-extension),
+    and finally the fresh sha256 of the decoded bytes against the
+    declaration (digest-mismatch).  An accepted upload is written to the
+    intake directory content-addressed as <sha256>.<class>, ledgered by
+    md5 and bytes, and answered with {ok, path, md5, bytes, sha256,
+    class} - the path and the digests only, never the content.  Never
+    raises; every refusal is typed."""
+    try:
+        message = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST,
+            "bad-request: the body must be one JSON object with the fields "
+            "class, data, sha256 (and the optional sha256_source)",
+        )
+    if not isinstance(message, dict):
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST, "bad-request: the body must be one JSON object"
+        )
+    unknown = sorted(set(message) - {"class", "data", "sha256", "sha256_source"})
+    if unknown:
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST,
+            "bad-request: unknown request field(s) {0}; the closed request "
+            "shape is class, data, sha256, sha256_source".format(unknown),
+        )
+    cls = message.get("class")
+    ext_token = _upload_normalize_class(cls)
+    if ext_token is None:
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST,
+            "bad-request: class must be one clean extension token (for "
+            "example json, vo, log, glob, txt); got {0!r}".format(cls),
+        )
+    declared = message.get("sha256")
+    if not isinstance(declared, str) or len(declared) != 64 \
+            or any(ch not in "0123456789abcdefABCDEF" for ch in declared):
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST,
+            "bad-request: sha256 must be the 64-hex digest of the payload",
+        )
+    source = message.get("sha256_source")
+    if source is not None:
+        if not isinstance(source, str) or len(source) != 64 \
+                or any(ch not in "0123456789abcdefABCDEF" for ch in source):
+            return _upload_refusal(
+                400, UPLOAD_REASON_BAD_REQUEST,
+                "bad-request: sha256_source must be a 64-hex digest when "
+                "present",
+            )
+        if not hmac.compare_digest(
+                declared.lower().encode("utf-8"),
+                source.lower().encode("utf-8")):
+            # M-U12 dual-source ambiguity: both digests declared, they
+            # disagree, and the server refuses loudly instead of silently
+            # picking one - the caller must resolve which source it trusts.
+            return _upload_refusal(
+                400, UPLOAD_REASON_DIGEST_AMBIGUITY,
+                "digest-ambiguity: sha256 and sha256_source are both "
+                "declared and disagree; resolve the two sources and resend "
+                "one digest (the server never picks one silently)",
+            )
+    try:
+        data = base64.b64decode(message.get("data"), validate=True)
+    except (ValueError, TypeError):
+        return _upload_refusal(
+            400, UPLOAD_REASON_BAD_REQUEST,
+            "bad-request: data must be strict standard base64 of the file "
+            "bytes (no whitespace, standard padding)",
+        )
+    cap = _upload_max_bytes()
+    if len(data) > cap:
+        return _upload_refusal(
+            413, UPLOAD_REASON_SIZE,
+            "policy-size: the payload is {0} bytes past the {1} byte cap "
+            "(env {2})".format(len(data), cap, UPLOAD_MAX_BYTES_ENV),
+        )
+    reason = _upload_policy_reason(ext_token)
+    if reason is not None:
+        return _upload_refusal(
+            400, reason,
+            "{0}: the declared class {1!r} is refused by the upload policy "
+            "(whitelist {2}; executable blacklist checked first)".format(
+                reason, ext_token, ", ".join(UPLOAD_ALLOWED_EXTENSIONS)
+            ),
+        )
+    computed = hashlib.sha256(data).hexdigest()
+    if not hmac.compare_digest(
+            computed.encode("utf-8"), declared.lower().encode("utf-8")):
+        return _upload_refusal(
+            400, UPLOAD_REASON_DIGEST_MISMATCH,
+            "digest-mismatch: the declared sha256 does not match the "
+            "freshly computed digest {0} of the decoded bytes".format(computed),
+        )
+    upload_dir, is_default = _upload_dir()
+    if upload_dir is None:
+        return _upload_refusal(
+            500, UPLOAD_REASON_DIR_UNRESOLVED,
+            "upload-dir-unresolved: neither {0} nor {1} is set, so no "
+            "intake directory can be resolved (set one; the server never "
+            "guesses a write root)".format(UPLOAD_DIR_ENV, HOME_ENV),
+        )
+    try:
+        os.makedirs(upload_dir, exist_ok=True)
+    except OSError as exc:
+        return _upload_refusal(
+            500, UPLOAD_REASON_DIR_UNRESOLVED,
+            "upload-dir-unresolved: the intake directory {0!r} cannot be "
+            "created ({1!r})".format(upload_dir, exc),
+        )
+    if is_default:
+        home = os.environ.get(HOME_ENV, "")
+        if home:
+            _upload_ensure_gitignore(home)
+    target = os.path.join(upload_dir, computed + "." + ext_token)
+    try:
+        with open(target, "wb") as handle:
+            handle.write(data)
+    except OSError as exc:
+        return _upload_refusal(
+            500, UPLOAD_REASON_DIR_UNRESOLVED,
+            "upload-dir-unresolved: the intake file {0!r} cannot be "
+            "written ({1!r})".format(target, exc),
+        )
+    md5_hex = hashlib.md5(data).hexdigest()
+    _upload_ledger_append({
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "class": ext_token,
+        "sha256": computed,
+        "md5": md5_hex,
+        "bytes": len(data),
+        "path": target,
+    })
+    _log(
+        "upload accepted: path={0} md5={1} bytes={2}".format(
+            target, md5_hex, len(data))
+    )
+    return 200, {
+        "ok": True,
+        "path": target,
+        "md5": md5_hex,
+        "bytes": len(data),
+        "sha256": computed,
+        "class": ext_token,
+    }
+
+
 def _serve_http(host, port):
     """Serve the HTTP face standalone: no stdin read, no stdio face."""
     server = _build_http_server(host, port)
@@ -5598,12 +6375,14 @@ def _serve_http(host, port):
              "token to require X-ROCQWASH-TOKEN on every POST)".format(AUTH_TOKEN_ENV))
     _log(
         "rocqwash MCP http server ready: POST http://{0}:{1}{2} "
-        "(application/json, {3} header per response); stdio face not served; "
-        "allow-net={4}".format(
+        "(application/json, {3} header per response); upload intake POST "
+        "http://{0}:{1}{4} (M-U11); stdio face not served; "
+        "allow-net={5}".format(
             bound_host,
             bound_port,
             HTTP_ENDPOINT_PATH,
             HTTP_SESSION_HEADER,
+            UPLOAD_ENDPOINT_PATH,
             os.environ.get(ALLOW_NET_ENV) == "1",
         )
     )
@@ -5634,8 +6413,9 @@ def _serve_stdio_and_http(host, port):
     )
     thread.start()
     _log(
-        "rocqwash MCP dual transport ready: stdio plus POST http://{0}:{1}{2}".format(
-            bound_host, bound_port, HTTP_ENDPOINT_PATH
+        "rocqwash MCP dual transport ready: stdio plus POST http://{0}:{1}{2} "
+        "(upload intake POST http://{0}:{1}{3})".format(
+            bound_host, bound_port, HTTP_ENDPOINT_PATH, UPLOAD_ENDPOINT_PATH
         )
     )
     try:
@@ -5886,9 +6666,13 @@ def _build_parser():
         metavar="PORT",
         type=int,
         help="serve MCP JSON-RPC over HTTP on this TCP port at endpoint {0} "
-        "(POST, application/json responses); combined with --stdio both "
-        "transports run in one process, without --stdio the process serves "
-        "HTTP only and does not read stdin".format(HTTP_ENDPOINT_PATH),
+        "(POST, application/json responses) plus the HTTP-only upload intake "
+        "at {1} (M-U11, docs/mcp.md section 5c); 0 binds an OS-assigned "
+        "ephemeral port (the bound port is printed on the ready line); "
+        "combined with --stdio both transports run in one process, without "
+        "--stdio the process serves HTTP only and does not read stdin".format(
+            HTTP_ENDPOINT_PATH, UPLOAD_ENDPOINT_PATH
+        ),
     )
     parser.add_argument(
         "--http-host",
@@ -5929,8 +6713,11 @@ def main(argv=None):
             sys.stderr.write(refusal + "\n")
             return 1
     if args.http is not None:
-        if not 1 <= args.http <= 65535:
-            parser.error("--http PORT must be an integer between 1 and 65535")
+        if not 0 <= args.http <= 65535:
+            parser.error(
+                "--http PORT must be an integer between 0 and 65535 "
+                "(0 = an OS-assigned ephemeral port)"
+            )
         if args.stdio:
             return _serve_stdio_and_http(args.http_host, args.http)
         return _serve_http(args.http_host, args.http)

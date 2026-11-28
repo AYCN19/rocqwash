@@ -77,8 +77,10 @@ Interface.  `python3 tests/t_mcp_face.py` (rostered in tests/run_tests.sh
 
 Probes (zero network; probes 1-6 run one session in order, probe 7 is a
   separate --help invocation, probe 4h a separate child session with the
-  two ROCWASH toolchain keys stripped, and probes 8-9 separate allow-net
-  sessions of the same child shape):
+  two ROCWASH toolchain keys stripped, probes 8-9 separate allow-net
+  sessions of the same child shape, and probe 13 two temp-port loopback
+  HTTP child servers whose environment carries the token gate and pins
+  the intake directory and the upload ledger at temporary paths):
   1  initialize -> protocolVersion echo plus serverInfo name rocqwash-mcp
   2  notifications/initialized -> no response line
   3  tools/list -> exactly the 68 expected names in registration order,
@@ -194,12 +196,41 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
      outcomes (challenge-issued / confirmed / refused-mismatch), each
      line exactly the five fact fields ts/tool/args-digest/challenge/
      outcome, pure facts and no self-verdict (M-U10)
+  13 HTTP upload face (M-U11..U13): two real loopback HTTP child servers
+     (each spawned with --http 0, the OS-assigned bound port read from
+     the ready line; the intake directory env ROCWASH_UPLOAD_DIR
+     and the ledger env ROCWASH_UPLOAD_LEDGER pinned at temporary paths,
+     ROCWASH_MCP_TOKEN configured; zero network beyond 127.0.0.1, zero
+     repository bytes, the roster untouched because the face adds zero
+     MCP tools).  u1 the happy path: POST /upload (small JSON, class
+     json, the correct sha256) with the token -> 200 {ok, path, md5,
+     bytes, sha256, class}; the md5 and bytes match the payload, the
+     file exists on disk under the content-addressed name carrying
+     exactly the uploaded bytes, the ledger carries one pure-fact line
+     {ts, class, sha256, md5, bytes, path}, and the response body never
+     carries the content marker (large payloads bypass the chat
+     context).  u2 sha256 declared wrong -> 400 digest-mismatch, no
+     file, no ledger line.  u3 the dual-source trap: sha256 correct plus
+     sha256_source a different valid digest -> 400 digest-ambiguity even
+     though the declared sha256 is the correct one (fail-loud, the
+     server never silently picks one source), no file, no ledger line.
+     u4 class exe -> 400 policy-executable (the executable blacklist is
+     checked first).  u5 class zip -> 400 policy-extension.  u6 gate
+     independence: POST /upload without the token -> 401; POST /mcp
+     without the token -> 401 (the standing MCP face keeps its own
+     gate); POST /mcp with the token -> 200 (the MCP face is unharmed);
+     GET /upload -> 405 with Allow: POST.  u7 on a second child whose
+     environment pins ROCWASH_UPLOAD_MAX_BYTES=16: a payload past the
+     cap (class txt, correct sha256) -> 413 policy-size
 
 Dependencies.  Python 3 stdlib only; the server and every called CLI are
   stdlib-only; probes 4a/4b/4c/4f, probe 9 and probe 12 run selftest faces
   or temporary fixtures only; the elicitation audit ledger is env-pinned
-  at a temporary file (ROCQWASH_ELICITATION_LOG, M-U10) so no repository
-  byte is written; zero network.
+  at a temporary file (ROCWASH_ELICITATION_LOG, M-U10) so no repository
+  byte is written; probe 13's two HTTP children serve loopback ports only
+  and pin the intake directory, the upload ledger, and the token at
+  temporary values, so a suite run writes zero repository bytes; zero
+  network beyond 127.0.0.1.
 
 Evidence.  Every probe asserts a first-hand response line from the child
   server on this machine; nothing is inferred from source reading.
@@ -207,10 +238,13 @@ Evidence.  Every probe asserts a first-hand response line from the child
 Exit-codes.  0 = all probes pass; 1 = any probe red (fail-loud, the red
   probe is printed; no silent downgrade).
 """
+import base64
 import hashlib
+import http.client
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -1800,6 +1834,320 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+    # Probe 13: the M-U11..U13 HTTP upload face over two real loopback
+    # HTTP child servers (ephemeral temp port, the token gate configured,
+    # the intake directory and the upload ledger pinned at temporary
+    # paths; zero network beyond 127.0.0.1, zero repository bytes).  The
+    # roster stays untouched: the face is HTTP-only and adds zero MCP
+    # tools, asserted by probe 3's unchanged 68-name list and by the
+    # server selftest V11.
+    u_tmp = tempfile.mkdtemp(prefix="t_mcp_face_upload_")
+    try:
+        u_dir = os.path.join(u_tmp, "intake")
+        u_ledger = os.path.join(u_tmp, "uploads-ledger.jsonl")
+        u_token = "t-mcp-face-upload-token"
+
+        def _u_env(cap=None):
+            env = _child_env()
+            env["ROCWASH_MCP_TOKEN"] = u_token
+            env["ROCWASH_UPLOAD_DIR"] = u_dir
+            env["ROCWASH_UPLOAD_LEDGER"] = u_ledger
+            if cap is not None:
+                env["ROCWASH_UPLOAD_MAX_BYTES"] = str(cap)
+            else:
+                env.pop("ROCWASH_UPLOAD_MAX_BYTES", None)
+            return env
+
+        def _u_spawn(env):
+            """Spawn one --http 0 child (an OS-assigned ephemeral port
+            avoids the Windows port-prediction race) and read the actual
+            bound port from the ready line; (proc, stderr, port-or-None)."""
+            proc = subprocess.Popen(
+                [sys.executable, "-I", "-X", "utf8", "-B", SERVER,
+                 "--http", "0"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, cwd=REPO, env=env)
+            stderr_lines = []
+
+            def _drain():
+                for raw in iter(proc.stderr.readline, b""):
+                    stderr_lines.append(
+                        raw.decode("utf-8", errors="replace"))
+
+            threading.Thread(target=_drain, daemon=True).start()
+            deadline = time.time() + 30
+            port = None
+            while time.time() < deadline and proc.poll() is None:
+                match = re.search(
+                    r"http server ready: POST http://127\.0\.0\.1:(\d+)/mcp",
+                    "".join(stderr_lines))
+                if match:
+                    port = int(match.group(1))
+                    break
+                time.sleep(0.05)
+            return proc, "".join(stderr_lines), port
+
+        def _u_post(port, path, body, headers):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                conn.request("POST", path, body=body, headers=headers)
+                resp = conn.getresponse()
+                return (resp.status, dict(resp.getheaders()),
+                        resp.read().decode("utf-8", errors="replace"))
+            finally:
+                conn.close()
+
+        def _u_get(port, path, headers):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                conn.request("GET", path, headers=headers)
+                resp = conn.getresponse()
+                return (resp.status, dict(resp.getheaders()),
+                        resp.read().decode("utf-8", errors="replace"))
+            finally:
+                conn.close()
+
+        def _u_request(content, cls="json", sha=None, source=None):
+            request = {
+                "class": cls,
+                "data": base64.b64encode(content).decode("ascii"),
+                "sha256": (
+                    sha if sha is not None
+                    else hashlib.sha256(content).hexdigest()
+                ),
+            }
+            if source is not None:
+                request["sha256_source"] = source
+            return json.dumps(request).encode("utf-8")
+
+        def _u_files():
+            if not os.path.isdir(u_dir):
+                return []
+            return sorted(os.listdir(u_dir))
+
+        def _u_records():
+            if not os.path.isfile(u_ledger):
+                return []
+            with open(u_ledger, "r", encoding="utf-8") as handle:
+                return [json.loads(line) for line in handle if line.strip()]
+
+        def _u_kill(proc):
+            proc.terminate()
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=30)
+
+        def _u_json(body):
+            try:
+                return json.loads(body)
+            except ValueError:
+                return {}
+
+        u_proc, u_err, u_port = _u_spawn(_u_env())
+        try:
+            if u_port is None:
+                fails.append("probe13 the loopback upload server never came "
+                             "ready\n%s" % u_err[-500:])
+            else:
+                if "http server ready" not in u_err \
+                        or "/upload" not in u_err:
+                    fails.append("probe13 the ready face must name the MCP "
+                                 "endpoint and the upload intake\n%s"
+                                 % u_err[:300])
+                u_content = b'{"probe": "t-mcp-face-upload-u1", "n": 42}'
+                u_sha = hashlib.sha256(u_content).hexdigest()
+                u_md5 = hashlib.md5(u_content).hexdigest()
+                auth_headers = {"Content-Type": "application/json",
+                                "X-ROCQWASH-TOKEN": u_token}
+
+                # u1: the happy path -> 200 {ok, path, md5, bytes}.
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload", _u_request(u_content), auth_headers)
+                u_payload = _u_json(u_body)
+                if u_status != 200 or u_payload.get("ok") is not True:
+                    fails.append("probe13 u1 the happy-path upload should "
+                                 "answer 200 ok:true\nstatus=%s body=%s"
+                                 % (u_status, u_body[:300]))
+                if u_payload.get("md5") != u_md5 \
+                        or u_payload.get("bytes") != len(u_content) \
+                        or u_payload.get("sha256") != u_sha \
+                        or u_payload.get("class") != "json":
+                    fails.append("probe13 u1 the digest summary must match "
+                                 "the payload (md5/bytes/sha256/class)\n%s"
+                                 % u_body[:300])
+                u_path = u_payload.get("path", "")
+                if not (isinstance(u_path, str) and u_path
+                        and os.path.isfile(u_path)
+                        and os.path.dirname(u_path) == u_dir
+                        and os.path.basename(u_path) == u_sha + ".json"):
+                    fails.append("probe13 u1 the intake path must be the "
+                                 "content-addressed <sha256>.json under the "
+                                 "pinned directory\n%s" % u_path)
+                else:
+                    with open(u_path, "rb") as handle:
+                        if handle.read() != u_content:
+                            fails.append("probe13 u1 the stored bytes must "
+                                         "be exactly the uploaded bytes")
+                if "t-mcp-face-upload-u1" in u_body:
+                    fails.append("probe13 u1 the response must carry the "
+                                 "path and the digests only, never the "
+                                 "content (the chat-context bypass)")
+                u_records = _u_records()
+                if (len(u_records) != 1
+                        or sorted(u_records[0].keys())
+                        != ["bytes", "class", "md5", "path", "sha256", "ts"]
+                        or u_records[0]["md5"] != u_md5
+                        or u_records[0]["bytes"] != len(u_content)):
+                    fails.append("probe13 u1 the ledger must carry one "
+                                 "pure-fact line {ts, class, sha256, md5, "
+                                 "bytes, path} keyed by md5 and bytes\n%s"
+                                 % json.dumps(u_records))
+                u_count = len(_u_files())
+
+                # u2: a wrong declared sha256 -> digest-mismatch.
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload",
+                    _u_request(u_content, sha="ab" * 32), auth_headers)
+                u_payload = _u_json(u_body)
+                if u_status != 400 \
+                        or u_payload.get("error", {}).get("reason") \
+                        != "digest-mismatch":
+                    fails.append("probe13 u2 a wrong declared sha256 must "
+                                 "answer 400 digest-mismatch\nstatus=%s "
+                                 "body=%s" % (u_status, u_body[:300]))
+                if len(_u_files()) != u_count or len(_u_records()) != 1:
+                    fails.append("probe13 u2 a refused upload must write "
+                                 "no file and no ledger line")
+
+                # u3: the dual-source trap -> digest-ambiguity even with
+                # the correct sha256 (never a silent pick of one source).
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload",
+                    _u_request(u_content, source="cd" * 32), auth_headers)
+                u_payload = _u_json(u_body)
+                if u_status != 400 \
+                        or u_payload.get("error", {}).get("reason") \
+                        != "digest-ambiguity":
+                    fails.append("probe13 u3 the dual-source disagreement "
+                                 "must answer 400 digest-ambiguity even "
+                                 "when the declared sha256 is the correct "
+                                 "one (fail-loud, never a silent pick)\n"
+                                 "status=%s body=%s"
+                                 % (u_status, u_body[:300]))
+                if len(_u_files()) != u_count or len(_u_records()) != 1:
+                    fails.append("probe13 u3 the ambiguous request must "
+                                 "write no file and no ledger line")
+
+                # u4/u5: the extension policy (executable checked first).
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload", _u_request(u_content, cls="exe"),
+                    auth_headers)
+                u_payload = _u_json(u_body)
+                if u_status != 400 \
+                        or u_payload.get("error", {}).get("reason") \
+                        != "policy-executable":
+                    fails.append("probe13 u4 the exe class must answer 400 "
+                                 "policy-executable (the blacklist is "
+                                 "checked first)\nstatus=%s body=%s"
+                                 % (u_status, u_body[:300]))
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload", _u_request(u_content, cls="zip"),
+                    auth_headers)
+                u_payload = _u_json(u_body)
+                if u_status != 400 \
+                        or u_payload.get("error", {}).get("reason") \
+                        != "policy-extension":
+                    fails.append("probe13 u5 a class off the whitelist must "
+                                 "answer 400 policy-extension\nstatus=%s "
+                                 "body=%s" % (u_status, u_body[:300]))
+                if len(_u_files()) != u_count:
+                    fails.append("probe13 u4/u5 the policy refusals must "
+                                 "write no file")
+
+                # u6: the gate independence face - no token on /upload is
+                # 401, no token on /mcp is 401, the token on /mcp still
+                # serves the standing MCP face, and GET /upload is 405.
+                u_status, _, u_body = _u_post(
+                    u_port, "/upload", _u_request(u_content),
+                    {"Content-Type": "application/json"})
+                if u_status != 401:
+                    fails.append("probe13 u6 a tokenless POST /upload must "
+                                 "answer 401\nstatus=%s body=%s"
+                                 % (u_status, u_body[:200]))
+                u_status, _, u_body = _u_post(
+                    u_port, "/mcp",
+                    json.dumps({"jsonrpc": "2.0", "id": 1,
+                                "method": "initialize",
+                                "params": {"protocolVersion":
+                                               "2024-11-05"}}).encode("utf-8"),
+                    {"Content-Type": "application/json"})
+                if u_status != 401:
+                    fails.append("probe13 u6 a tokenless POST /mcp must "
+                                 "still answer 401 (the MCP gate is "
+                                 "unchanged by the upload face)\nstatus=%s"
+                                 % u_status)
+                u_status, _, u_body = _u_post(
+                    u_port, "/mcp",
+                    json.dumps({"jsonrpc": "2.0", "id": 2,
+                                "method": "initialize",
+                                "params": {"protocolVersion":
+                                               "2024-11-05"}}).encode("utf-8"),
+                    {"Content-Type": "application/json",
+                     "X-ROCQWASH-TOKEN": u_token})
+                u_payload = _u_json(u_body)
+                if u_status != 200 \
+                        or u_payload.get("result", {}).get(
+                            "serverInfo", {}).get("name") != "rocqwash-mcp":
+                    fails.append("probe13 u6 the tokened POST /mcp must "
+                                 "still serve the MCP face\nstatus=%s "
+                                 "body=%s" % (u_status, u_body[:300]))
+                u_status, u_headers, u_body = _u_get(u_port, "/upload", {})
+                if u_status != 405 \
+                        or "POST" not in u_headers.get("Allow", ""):
+                    fails.append("probe13 u6 GET /upload must answer 405 "
+                                 "with Allow: POST\nstatus=%s headers=%s"
+                                 % (u_status, u_headers))
+        finally:
+            _u_kill(u_proc)
+        if "Traceback" in u_err:
+            fails.append("probe13 the upload server stderr carries a "
+                         "traceback\n%s" % u_err[-500:])
+
+        # u7: the size cap face on a second child whose environment pins
+        # ROCWASH_UPLOAD_MAX_BYTES=16 (the cap is read per request, so
+        # the same face serves the 20 MB default on child A).
+        u_proc2, u_err2, u_port2 = _u_spawn(_u_env(cap=16))
+        try:
+            if u_port2 is None:
+                fails.append("probe13 the size-cap upload server never came "
+                             "ready\n%s" % u_err2[-500:])
+            else:
+                u_count2 = len(_u_files())
+                u_big = b"x" * 2048
+                u_status, _, u_body = _u_post(
+                    u_port2, "/upload", _u_request(u_big, cls="txt"),
+                    {"Content-Type": "application/json",
+                     "X-ROCQWASH-TOKEN": u_token})
+                u_payload = _u_json(u_body)
+                if u_status != 413 \
+                        or u_payload.get("error", {}).get("reason") \
+                        != "policy-size":
+                    fails.append("probe13 u7 a payload past the cap must "
+                                 "answer 413 policy-size\nstatus=%s body=%s"
+                                 % (u_status, u_body[:300]))
+                if len(_u_files()) != u_count2:
+                    fails.append("probe13 u7 the size refusal must write "
+                                 "no file")
+        finally:
+            _u_kill(u_proc2)
+        if "Traceback" in u_err2:
+            fails.append("probe13 the size-cap server stderr carries a "
+                         "traceback\n%s" % u_err2[-500:])
+    finally:
+        shutil.rmtree(u_tmp, ignore_errors=True)
+
     # Probe 4h: anchor_guard selftest live call (the anchor-guard
     # registration increment's face vector, the read-only standalone
     # selftest face only): a separate child session whose environment
@@ -2180,7 +2528,7 @@ def main():
         for line in fails:
             sys.stderr.write("T_MCP_FACE FAIL %s\n" % line)
         return 1
-    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (12 probe groups, "
+    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (13 probe groups, "
                      "%d capabilities, 20 live-call spot checks)\n"
                      % len(EXPECTED_TOOLS))
     return 0
