@@ -189,14 +189,19 @@ def detect_face_mode(path, label):
             raise MissingInput("git binary unavailable but %s face %s "
                                "declares a repository" % (label, path))
         return "archive"
+    if not dotgit:
+        # No .git in the directory itself: the face declares no repository.
+        # Do not consult rev-parse here - its lookup walks up the directory
+        # tree, so on a host whose ancestor chain contains any repository
+        # (a stray .git in a parent or home directory) it would resolve and
+        # misclassify a plain archive tree as a git face.
+        return "archive"
     p = _run(["git", "-C", path, "rev-parse", "--git-dir"])
-    if p.returncode == 0:
-        return "git"
-    if dotgit:
+    if p.returncode != 0:
         raise MissingInput("git rev-parse failed on %s face %s: %s"
                            % (label, path, clip(p.stderr.decode(
                                "utf-8", errors="replace"))))
-    return "archive"
+    return "git"
 
 
 class RepoFace(object):
