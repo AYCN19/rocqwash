@@ -1830,15 +1830,18 @@ def main():
                          % t_err[-500:])
 
     # Probe 11: the M-U7 timeout face (separate interactive session with a
-    # 2s deadline): the run_tests lane child is killed by the whole-tree
-    # kill at the deadline and lands failed with the reason naming
-    # timeout, rc null, verdict FAIL -- never a false PASS.  ROCWASH_PY
-    # carries the caller duty of tests/run_tests.sh itself (its own
-    # fail-loud rc 49 probe refuses a broken python3 alias; without it the
-    # child would exit 49 long before any deadline).
+    # 2s deadline): the meta_selftests lane child is killed by the
+    # whole-tree kill at the deadline and lands failed with the reason
+    # naming timeout, rc null, verdict FAIL -- never a false PASS.  The
+    # lane child is [sys.executable, -I, -B, tests/test_tool_selftests.py]
+    # (absolute interpreter and script paths, measured 3m24s runtime, no
+    # PATH-resolved bash): the deadline face must not depend on the
+    # serving environment's PATH resolving `bash` (the run_tests lane
+    # rides `bash tests/run_tests.sh` and honestly spawn-fails on a
+    # bash-less PATH, which would exercise the spawn-failure reason, not
+    # the deadline kill this vector owns).
     p11_env = _child_env()
     p11_env[TASKS_TIMEOUT_ENV] = "2"
-    p11_env["ROCWASH_PY"] = sys.executable
     p_proc, p_call = _interactive_session(p11_env)
     try:
         p_call({"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -1850,7 +1853,7 @@ def main():
                deadline_s=10)
         pc = p_call({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
                      "params": {"name": "tasks_create",
-                                "arguments": {"lane": "run_tests"}}},
+                                "arguments": {"lane": "meta_selftests"}}},
                     deadline_s=30)
         pbody = _json_text(pc) or {}
         ptask = pbody.get("taskId", "tsk_missing_timeout")
@@ -1869,8 +1872,8 @@ def main():
             time.sleep(0.2)
         if psnap.get("status") != "failed" \
                 or "timeout" not in (psnap.get("reason") or ""):
-            fails.append("probe11 the 2s-deadline run_tests task should land "
-                         "failed with the reason naming timeout\n%s"
+            fails.append("probe11 the 2s-deadline meta_selftests task should "
+                         "land failed with the reason naming timeout\n%s"
                          % _result_text(pline))
         elif psnap.get("rc") is not None:
             fails.append("probe11 a timeout kill carries rc null (the OS "
