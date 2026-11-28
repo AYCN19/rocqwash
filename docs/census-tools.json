@@ -1,9 +1,9 @@
 {
  "meta": {
-  "generated_at_utc": "2026-11-28T15:48:32Z",
+  "generated_at_utc": "2026-11-28T17:47:18Z",
   "method": "python -I AST word-face parse; no listed tool executed; stdlib only",
-  "tools_dir": "tools",
-  "git_head_recorded": "0cbddf7bbe7f617eeecaa1c6a4dc4fbcd22c9a28（align exit 0·live_tip=fed=remote=tip·materialized=[]；对齐前 HEAD=45e197a13839f1b078c53f292bc44d0cdfab2ba1；勘形实测 git rev-parse HEAD==ls-remote origin main==此值）",
+  "tools_dir": "D:/ComplexAnalysis/rocqwash/tools",
+  "git_head_recorded": "3f5baf0b910e0d518fab1a52c8a2019bffbc3661",
   "py_files_censused": 83,
   "non_py_files_present": [
    "__pycache__",
@@ -7428,15 +7428,15 @@
   },
   {
    "name": "mcp_server.py",
-   "bytes": 230533,
-   "sha256": "a390a683bba8dbeb3a28eb2fbbe094e0c44934e70018a9eab773bf771caceed9",
-   "lines": 4549,
+   "bytes": 270641,
+   "sha256": "c50c024d6ed59a4079bb3c727722553f982a9e6a0d517a360e114502a2728985",
+   "lines": 5482,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 28,
-    "head": "mcp_server.py - rocqwash MCP server, stdio plus optional HTTP transport (rocqwash tools/).\nPurpose.  Expose the repository tool capability surface over the Model\n  Context Protocol (MCP) through two transports served by one shared\n  dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the\n  --http face (POST application/json on /mcp, streamable-style\n  request/response; Python stdlib http.server, zero new dependencies).\n  64 registered capabilities; default deny for the network and heavy\n  capabilities, credential zero contact, per-call timeout.\nInterface.  `python -I mcp_server.py ["
+    "lines": 30,
+    "head": "mcp_server.py - rocqwash MCP server, stdio plus optional HTTP transport (rocqwash tools/).\nPurpose.  Expose the repository tool capability surface over the Model\n  Context Protocol (MCP) through two transports served by one shared\n  dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the\n  --http face (POST application/json on /mcp, streamable-style\n  request/response; Python stdlib http.server, zero new dependencies).\n  68 registered capabilities (64 standing plus the four async task\n  faces); default deny for the network and heavy capabilities,\n  credential zero contact, per-call "
    },
    "argparse": {
     "imported": true,
@@ -7508,15 +7508,20 @@
    "imports": {
     "modules": [
      "argparse",
+     "atexit",
+     "collections",
      "hashlib",
      "hmac",
      "http.client",
      "http.server",
      "json",
      "os",
+     "signal",
      "subprocess",
      "sys",
-     "threading"
+     "tempfile",
+     "threading",
+     "time"
     ],
     "third_party": [],
     "local": [],
@@ -7544,7 +7549,7 @@
     "markers": [
      {
       "kind": "env_rocwash",
-      "count": 21,
+      "count": 25,
       "samples": [
        "ROCWASH_COQCHK",
        "ROCWASH_HOME",
@@ -7578,6 +7583,13 @@
        "Lean",
        "elan",
        "lake"
+      ]
+     },
+     {
+      "kind": "windows_guard",
+      "count": 4,
+      "samples": [
+       "Windows"
       ]
      },
      {

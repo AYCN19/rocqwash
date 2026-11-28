@@ -5,7 +5,7 @@
 
 Purpose.  Spawn the expanded MCP stdio server as a child process and drive
   one newline-delimited JSON-RPC session line by line, asserting the
-  64-capability face: the RQW08 legacy 8, the RQW13 batch-1 zero-network 13,
+  68-capability face: the RQW08 legacy 8, the RQW13 batch-1 zero-network 13,
   the engine-body ticket's three capabilities (graduated from
   docs/drafts/mcp-tool-specs-engine-body.md by the integration agent), the
   symbiosis ticket's one read-only capability (symbiosis_status, a
@@ -81,7 +81,7 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
   sessions of the same child shape):
   1  initialize -> protocolVersion echo plus serverInfo name rocqwash-mcp
   2  notifications/initialized -> no response line
-  3  tools/list -> exactly the 64 expected names in registration order,
+  3  tools/list -> exactly the 68 expected names in registration order,
      each with a description and a closed-object inputSchema; plus the
      micro-ticket schema-face vectors over three faces (schema-only):
      exp_append carries the optional actor string
@@ -178,12 +178,16 @@ Evidence.  Every probe asserts a first-hand response line from the child
 Exit-codes.  0 = all probes pass; 1 = any probe red (fail-loud, the red
   probe is printed; no silent downgrade).
 """
+import hashlib
 import json
 import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER = os.path.join(REPO, "tools", "mcp_server.py")
@@ -305,6 +309,21 @@ EXPECTED_TOOLS = [
     # registration order as listed)
     "skills_list", "skills_get", "exp_list", "exp_get",
     "memory_list", "memory_get",
+    # the M-U async-task registration increment (four in-server faces of
+    # spec kind task, registration order as listed: tasks_create /
+    # tasks_status / tasks_cancel / tasks_result -- no backing CLI, the
+    # slow-lane admission family served in-process by the shared
+    # dispatcher over a bounded worker queue; the four named lanes
+    # ratchet_measure / meta_selftests / run_tests / vacgen_batch plus
+    # the generic lane over registered tools/ CLI faces; bounded queue
+    # cap 4 with the typed TASK-QUEUE-FULL refusal, duplicate-lane
+    # debounce with TASK-LANE-BUSY, whole-tree cancel (Windows taskkill
+    # /T /F, POSIX killpg), 1800s default timeout landing failed with
+    # the reason naming timeout, artifact log binding with md5 taken at
+    # finalize, and the verdict law PASS only for done with rc 0 -- a
+    # failed finish is FAIL and never a false PASS, the never-started /
+    # cancelled states are NOT-RUN, never mixed with failed)
+    "tasks_create", "tasks_status", "tasks_cancel", "tasks_result",
 ]
 
 # Frozen micro-ticket vector (mu-3): the full argparse flag face of
@@ -424,6 +443,29 @@ EXPECTED_EXP_GET_ARGS = ["id"]
 EXPECTED_MEMORY_LIST_ARGS = []
 EXPECTED_MEMORY_GET_ARGS = ["id"]
 
+# Frozen task-face vectors (the M-U async-task registration increment):
+# the wire parameter face of each task face, one-to-one against its
+# schema properties, exactly the EXPECTED_MEMORY_GET_ARGS discipline (a
+# task face declares no CLI argv mapping, so the vector pins the params
+# tuple instead; the create face carries the closed lane enum).
+EXPECTED_TASKS_CREATE_ARGS = ["lane", "tool", "args"]
+EXPECTED_TASKS_STATUS_ARGS = ["taskId"]
+EXPECTED_TASKS_CANCEL_ARGS = ["taskId"]
+EXPECTED_TASKS_RESULT_ARGS = ["taskId"]
+EXPECTED_TASKS_LANES = [
+    "ratchet_measure", "meta_selftests", "run_tests", "vacgen_batch",
+    "generic",
+]
+# The typed guard-refusal tokens of the task faces (the suite asserts the
+# token in the -32602 message, the code in the probe group).
+TASK_TOKENS = [
+    "TASK-LANE-UNKNOWN", "TASK-LANE-BUSY", "TASK-QUEUE-FULL",
+    "TASK-TOOL-CONFLICT", "TASK-ARGS-CONFLICT", "TASK-ARGS-FLAG",
+    "TASK-ARGS-EMPTY", "TASK-TOOL-UNKNOWN", "TASK-NET-GATED",
+    "TASK-UNKNOWN-ID", "TASK-NOT-CANCELLABLE", "TASK-NOT-TERMINAL",
+]
+TASKS_TIMEOUT_ENV = "ROCQWASH_MCP_TASKS_TIMEOUT"
+
 # The memory fixture ids minted for this suite (tests/fixtures/memory/;
 # the third card is the negative vector: its body carries fake
 # credential-shaped strings and its memory_get call must land the typed
@@ -466,6 +508,63 @@ def _session(requests):
         if raw:
             lines.append(json.loads(raw))
     return proc.returncode, lines, proc.stderr.decode("utf-8", errors="replace")
+
+
+def _interactive_session(env, timeout_s=180):
+    """One live stdio server session held open across requests (the tasks
+    probe shape): the task registry lives in the server process, so the
+    create -> poll -> result walk must stay inside one session.  Returns
+    (proc, call); call(request, deadline_s) writes one JSON-RPC line and
+    reads until the matching response line arrives."""
+    proc = subprocess.Popen(
+        [sys.executable, "-I", "-X", "utf8", "-B", SERVER],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        cwd=REPO, env=env,
+    )
+    lines = queue.Queue()
+
+    def _pump():
+        try:
+            for raw in iter(proc.stdout.readline, b""):
+                lines.put(raw)
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=_pump, daemon=True).start()
+
+    def call(request, deadline_s=90):
+        proc.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
+        proc.stdin.flush()
+        if "id" not in request:
+            # A JSON-RPC notification gets no response line; the write is
+            # the whole call (the server consumes it silently).
+            return None
+        end = time.time() + deadline_s
+        while True:
+            left = end - time.time()
+            if left <= 0:
+                raise TimeoutError(
+                    "no response for id %r within %ss" % (request.get("id"), deadline_s))
+            raw = lines.get(timeout=left)
+            if raw is None:
+                raise RuntimeError("server stdout closed before the response")
+            line = json.loads(raw.decode("utf-8", errors="replace"))
+            if line.get("id") == request.get("id") \
+                    and ("result" in line or "error" in line):
+                return line
+
+    return proc, call
+
+
+def _json_text(line):
+    """Parse the single-line JSON body of a task-face text result; returns
+    None when the result is missing, an error envelope, or not JSON."""
+    try:
+        if line is None or line.get("result", {}).get("isError"):
+            return None
+        return json.loads(_result_text(line))
+    except ValueError:
+        return None
 
 
 def _by_id(lines, msg_id):
@@ -976,6 +1075,52 @@ def main():
                     fails.append("probe3x %s description should name the "
                                  "contract token %s" % (face_name, token))
 
+        # Probe 3t: the M-U async-task registration increment's schema
+        # vectors.  Each task face has no CLI argv, so the frozen vector
+        # pins the wire parameter face one-to-one, exactly the
+        # EXPECTED_MEMORY_GET_ARGS discipline; the create face must pin
+        # the closed lane enum (the five-lane frozen table), every face
+        # description must carry the typed refusal tokens of its law and
+        # the M-U5 routing note, and the tasks_create schema must refuse
+        # an undeclared lane at the guard (the enum enforcement).
+        task_vectors = [
+            ("tasks_create", EXPECTED_TASKS_CREATE_ARGS,
+             ("ratchet_measure", "meta_selftests", "run_tests",
+              "vacgen_batch", "generic", "TASK-QUEUE-FULL",
+              "TASK-LANE-BUSY", "TASK-TOOL-UNKNOWN", "TASK-NET-GATED",
+              "M-U5")),
+            ("tasks_status", EXPECTED_TASKS_STATUS_ARGS,
+             ("queued", "running", "done", "failed", "cancelled",
+              "not-run", "TASK-UNKNOWN-ID", "M-U6", "M-U7")),
+            ("tasks_cancel", EXPECTED_TASKS_CANCEL_ARGS,
+             ("taskkill /T /F", "killpg", "TASK-UNKNOWN-ID",
+              "TASK-NOT-CANCELLABLE", "not-run")),
+            ("tasks_result", EXPECTED_TASKS_RESULT_ARGS,
+             ("PASS", "FAIL", "NOT-RUN", "md5", "stdoutTail",
+              "TASK-NOT-TERMINAL", "TASK-UNKNOWN-ID", "M-U6")),
+        ]
+        for face_name, want_args, tokens in task_vectors:
+            tk_spec = by_name.get(face_name) or {}
+            tk_props = list((tk_spec.get("inputSchema") or {})
+                            .get("properties") or {})
+            if tk_props != want_args:
+                fails.append("probe3t %s schema params must match the wire "
+                             "parameter face one-to-one\nexpected=%r\nactual=%r"
+                             % (face_name, want_args, tk_props))
+            tk_desc = tk_spec.get("description") or ""
+            for token in tokens:
+                if token not in tk_desc:
+                    fails.append("probe3t %s description should name the "
+                                 "contract token %s" % (face_name, token))
+        tk_lane_enum = (((by_name.get("tasks_create") or {})
+                         .get("inputSchema") or {})
+                        .get("properties", {}).get("lane", {})
+                        .get("enum"))
+        if tk_lane_enum != EXPECTED_TASKS_LANES:
+            fails.append("probe3t tasks_create lane enum must be the frozen "
+                         "five-lane table\nexpected=%r\nactual=%r"
+                         % (EXPECTED_TASKS_LANES, tk_lane_enum))
+
         # Probe 4a: http_backoff live call
         r3 = _by_id(lines, 3)
         text3 = _result_text(r3)
@@ -1430,12 +1575,344 @@ def main():
         fails.append("probe4h anchor_guard exit 111 + SKIP honest-skip "
                      "face missing\n%s" % h2_text)
 
+    # Probe 10: the M-U async-task live spot (one interactive session; the
+    # task registry lives in the server process, so the create -> poll ->
+    # result walk stays inside one session).  Burst: one generic task on
+    # the fast lane (capability_index --mode summary, the capability_index
+    # summary fast lane, budget <=10s), a duplicate-lane refusal, three
+    # further queued lanes (vacgen_batch no args = the CLI usage rc 2; the
+    # heavy meta_selftests and run_tests lanes stay queued and are
+    # cancelled while queued, so their children never start), a
+    # queue-cap refusal at the fourth unfinished task, an unknown-lane
+    # refusal, an unknown-id cancel refusal, then the poll -> result walk
+    # over all four terminal faces (rc, verdict, artifactPath, md5
+    # recomputed over the artifact bytes, stdout tail, NOT-RUN honesty).
+    t_env = _child_env()
+    t_proc, t_call = _interactive_session(t_env)
+    try:
+        t_call({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05",
+                           "capabilities": {},
+                           "clientInfo": {"name": "t_mcp_face"}}},
+               deadline_s=60)
+        t_call({"jsonrpc": "2.0", "method": "notifications/initialized"},
+               deadline_s=10)
+
+        def _create(req_id, arguments):
+            return t_call({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                           "params": {"name": "tasks_create",
+                                      "arguments": arguments}},
+                          deadline_s=30)
+
+        create1 = _create(2, {"lane": "generic",
+                              "tool": "capability_index",
+                              "args": ["--mode", "summary"]})
+        body1 = _json_text(create1)
+        if body1 is None or "taskId" not in (body1 or {}):
+            fails.append("probe10 tasks_create should return one JSON line "
+                         "with a taskId\n%s" % _result_text(create1))
+            body1 = {}
+        task1 = (body1 or {}).get("taskId", "tsk_missing_1")
+        if (body1 or {}).get("lane") != "generic":
+            fails.append("probe10 tasks_create should echo the lane\n%s"
+                         % _result_text(create1))
+
+        # duplicate-lane debounce: the same lane refused while task1 is
+        # unfinished (the child cannot finish before this next request is
+        # processed, it takes >= an interpreter startup)
+        dup = _create(3, {"lane": "generic", "tool": "capability_index",
+                          "args": ["--mode", "summary"]})
+        if not dup or dup.get("error", {}).get("code") != -32602 \
+                or "TASK-LANE-BUSY" not in dup.get("error", {}).get("message", ""):
+            fails.append("probe10 duplicate-lane admission should be the "
+                         "typed -32602 TASK-LANE-BUSY refusal\n%s"
+                         % json.dumps(dup))
+
+        # fill the bounded queue: vacgen_batch (no args, the child lands
+        # the honest usage rc 2 fast), then the two heavy named lanes,
+        # which stay queued behind task1 and are cancelled while queued
+        # (their children never start)
+        create2 = _create(4, {"lane": "vacgen_batch"})
+        body2 = _json_text(create2)
+        create3 = _create(5, {"lane": "meta_selftests"})
+        body3 = _json_text(create3)
+        create4 = _create(6, {"lane": "run_tests"})
+        body4 = _json_text(create4)
+        task2 = (body2 or {}).get("taskId", "tsk_missing_2")
+        task3 = (body3 or {}).get("taskId", "tsk_missing_3")
+        task4 = (body4 or {}).get("taskId", "tsk_missing_4")
+        for label, body in (("vacgen_batch", body2),
+                            ("meta_selftests", body3),
+                            ("run_tests", body4)):
+            if body is None or "taskId" not in (body or {}):
+                fails.append("probe10 tasks_create on the %s lane should "
+                             "return one JSON line with a taskId\n%s"
+                             % (label, json.dumps(body)))
+
+        # queue cap: the fifth unfinished task (a fresh lane) is refused
+        cap = _create(7, {"lane": "ratchet_measure"})
+        if not cap or cap.get("error", {}).get("code") != -32602 \
+                or "TASK-QUEUE-FULL" not in cap.get("error", {}).get("message", ""):
+            fails.append("probe10 the fifth unfinished task should be the "
+                         "typed -32602 TASK-QUEUE-FULL refusal\n%s"
+                         % json.dumps(cap))
+
+        # unknown lane refusal: the closed schema enum refuses it at the
+        # shared guard (-32602, the declared-enum wire face); the handler's
+        # typed TASK-LANE-UNKNOWN token is the second line of defense and
+        # is pinned by the server selftest V9 direct-call vector
+        bad_lane = _create(8, {"lane": "no_such_lane"})
+        bad_msg = (bad_lane or {}).get("error", {}).get("message", "")
+        if not bad_lane or bad_lane.get("error", {}).get("code") != -32602 \
+                or "lane" not in bad_msg or "must be one of" not in bad_msg:
+            fails.append("probe10 an undeclared lane should be refused -32602 "
+                         "at the schema enum guard naming the lane choices\n%s"
+                         % json.dumps(bad_lane))
+
+        # cancel while queued: the heavy lanes never start (M-U6 honest
+        # NOT-RUN), and an unknown id is the typed cancel refusal
+        def _cancel(req_id, tid):
+            return t_call({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                           "params": {"name": "tasks_cancel",
+                                      "arguments": {"taskId": tid}}},
+                          deadline_s=30)
+
+        cancel3 = _cancel(9, task3)
+        c3 = _json_text(cancel3)
+        if c3 is None or (c3 or {}).get("status") != "not-run":
+            fails.append("probe10 cancelling the queued meta_selftests task "
+                         "should land not-run\n%s" % _result_text(cancel3))
+        cancel4 = _cancel(10, task4)
+        c4 = _json_text(cancel4)
+        if c4 is None or (c4 or {}).get("status") != "not-run":
+            fails.append("probe10 cancelling the queued run_tests task "
+                         "should land not-run\n%s" % _result_text(cancel4))
+        cancel_unknown = _cancel(11, "tsk_9999")
+        if not cancel_unknown or cancel_unknown.get("error", {}).get("code") != -32602 \
+                or "TASK-UNKNOWN-ID" not in cancel_unknown.get("error", {}).get("message", ""):
+            fails.append("probe10 cancelling an unknown id should be the "
+                         "typed -32602 TASK-UNKNOWN-ID refusal\n%s"
+                         % json.dumps(cancel_unknown))
+
+        def _status(req_id, tid):
+            return t_call({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                           "params": {"name": "tasks_status",
+                                      "arguments": {"taskId": tid}}},
+                          deadline_s=30)
+
+        def _result(req_id, tid):
+            return t_call({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                           "params": {"name": "tasks_result",
+                                      "arguments": {"taskId": tid}}},
+                          deadline_s=30)
+
+        # poll the fast task to its terminal state (budget 60s of wall
+        # time, far above the <=10s lane budget; capability_index
+        # --mode summary measures ~0.2s on this host)
+        deadline = time.time() + 120
+        stat1 = None
+        s1 = {}
+        while time.time() < deadline:
+            stat1 = _status(12, task1)
+            s1 = _json_text(stat1) or {}
+            if s1.get("status") in ("done", "failed", "cancelled", "not-run"):
+                break
+            time.sleep(0.2)
+        if s1.get("status") != "done":
+            fails.append("probe10 the capability_index summary fast task "
+                         "should land done within its 10s budget\n%s"
+                         % _result_text(stat1))
+        else:
+            if not isinstance(s1.get("elapsed"), (int, float)) \
+                    or s1["elapsed"] < 0 or s1["elapsed"] > 10.0:
+                fails.append("probe10 the fast task elapsed should be a "
+                             "number within the 10s budget\n%s"
+                             % json.dumps(s1))
+            if s1.get("rc") != 0:
+                fails.append("probe10 the fast task rc should be 0\n%s"
+                             % json.dumps(s1))
+            if not s1.get("artifactPath"):
+                fails.append("probe10 the fast task should bind an artifact "
+                             "path\n%s" % json.dumps(s1))
+        # a queued task stays queued-or-further until the worker reaches
+        # it; the queued meta_selftests task is already not-run (cancelled
+        # while queued) and rc null -- NOT-RUN never mixed with failed
+        stat3 = _status(13, task3)
+        s3 = _json_text(stat3) or {}
+        if s3.get("status") != "not-run" or s3.get("rc") is not None:
+            fails.append("probe10 the queued-cancelled task must be the "
+                         "honest not-run state with rc null, never failed\n%s"
+                         % json.dumps(s3))
+
+        def _wait_terminal(tid):
+            end = time.time() + 120
+            snap = {}
+            while time.time() < end:
+                line = _status(99, tid)
+                snap = _json_text(line) or {}
+                if snap.get("status") in ("done", "failed", "cancelled",
+                                          "not-run"):
+                    return line, snap
+                time.sleep(0.2)
+            return None, snap
+
+        _line2, s2 = _wait_terminal(task2)
+        if s2.get("status") != "failed" or s2.get("rc") != 2:
+            fails.append("probe10 the vacgen_batch usage task should land "
+                         "failed with the honest rc 2 (rc != 0 is never "
+                         "done)\n%s" % json.dumps(s2))
+
+        # the result faces: PASS for the rc-0 fast task with the artifact
+        # md5 recomputed over the exact artifact bytes; FAIL for the rc-2
+        # usage finish (never a false PASS); NOT-RUN for the
+        # queued-cancelled heavy lane
+        res1 = _result(14, task1)
+        r1 = _json_text(res1) or {}
+        if r1.get("verdict") != "PASS" or r1.get("rc") != 0:
+            fails.append("probe10 tasks_result on the rc-0 task should be "
+                         "the PASS verdict\n%s" % _result_text(res1))
+        else:
+            art = r1.get("artifactPath") or ""
+            if not art or not os.path.isfile(art):
+                fails.append("probe10 the bound artifact path should exist "
+                             "on disk\n%s" % json.dumps(r1))
+            else:
+                with open(art, "rb") as h:
+                    digest = hashlib.md5(h.read()).hexdigest()
+                if r1.get("md5") != digest:
+                    fails.append("probe10 the result md5 should match the "
+                                 "artifact bytes\n%s" % json.dumps(r1))
+            tail = r1.get("stdoutTail") or ""
+            if not tail or len(tail) > 2048:
+                fails.append("probe10 the stdout tail should be non-empty "
+                             "and within 2KB\n%s" % json.dumps(r1))
+            if "capability" not in tail and "mcp_server" not in tail \
+                    and "py" not in tail:
+                fails.append("probe10 the stdout tail should carry the "
+                             "capability_index summary output\n%s" % tail[:200])
+        res2 = _result(15, task2)
+        r2 = _json_text(res2) or {}
+        if r2.get("verdict") != "FAIL" or r2.get("rc") != 2:
+            fails.append("probe10 tasks_result on the rc-2 usage task must "
+                         "be the FAIL verdict, never a false PASS\n%s"
+                         % _result_text(res2))
+        if not r2.get("artifactPath") or not r2.get("md5"):
+            fails.append("probe10 the failed task still binds its artifact "
+                         "path and md5\n%s" % json.dumps(r2))
+        res3 = _result(16, task3)
+        r3t = _json_text(res3) or {}
+        if r3t.get("verdict") != "NOT-RUN" or r3t.get("rc") is not None \
+                or r3t.get("artifactPath") is not None:
+            fails.append("probe10 the queued-cancelled task's result must be "
+                         "NOT-RUN with rc null and no artifact (never "
+                         "failed, never PASS)\n%s" % _result_text(res3))
+        res_unknown = _result(17, "tsk_9999")
+        if not res_unknown or res_unknown.get("error", {}).get("code") != -32602 \
+                or "TASK-UNKNOWN-ID" not in res_unknown.get("error", {}).get("message", ""):
+            fails.append("probe10 tasks_result on an unknown id should be "
+                         "the typed -32602 TASK-UNKNOWN-ID refusal\n%s"
+                         % json.dumps(res_unknown))
+    finally:
+        try:
+            t_proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            t_proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            t_proc.kill()
+        t_err = t_proc.stderr.read().decode("utf-8", errors="replace")
+        if t_proc.returncode not in (0, None):
+            fails.append("probe10 the server process should exit 0 on stdin "
+                         "EOF, got %s" % t_proc.returncode)
+        if "Traceback" in t_err:
+            fails.append("probe10 the server stderr carries a traceback\n%s"
+                         % t_err[-500:])
+
+    # Probe 11: the M-U7 timeout face (separate interactive session with a
+    # 2s deadline): the meta_selftests lane child is killed by the
+    # whole-tree kill at the deadline and lands failed with the reason
+    # naming timeout, rc null, verdict FAIL -- never a false PASS.  The
+    # lane child is [sys.executable, -I, -B, tests/test_tool_selftests.py]
+    # (absolute interpreter and script paths, measured 3m24s runtime, no
+    # PATH-resolved bash): the deadline face must not depend on the
+    # serving environment's PATH resolving `bash` (the run_tests lane
+    # rides `bash tests/run_tests.sh` and honestly spawn-fails on a
+    # bash-less PATH, which would exercise the spawn-failure reason, not
+    # the deadline kill this vector owns).
+    p11_env = _child_env()
+    p11_env[TASKS_TIMEOUT_ENV] = "2"
+    p_proc, p_call = _interactive_session(p11_env)
+    try:
+        p_call({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05",
+                           "capabilities": {},
+                           "clientInfo": {"name": "t_mcp_face"}}},
+               deadline_s=60)
+        p_call({"jsonrpc": "2.0", "method": "notifications/initialized"},
+               deadline_s=10)
+        pc = p_call({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                     "params": {"name": "tasks_create",
+                                "arguments": {"lane": "meta_selftests"}}},
+                    deadline_s=30)
+        pbody = _json_text(pc) or {}
+        ptask = pbody.get("taskId", "tsk_missing_timeout")
+        end = time.time() + 120
+        psnap = {}
+        pline = None
+        while time.time() < end:
+            pline = p_call({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                            "params": {"name": "tasks_status",
+                                       "arguments": {"taskId": ptask}}},
+                           deadline_s=30)
+            psnap = _json_text(pline) or {}
+            if psnap.get("status") in ("done", "failed", "cancelled",
+                                       "not-run"):
+                break
+            time.sleep(0.2)
+        if psnap.get("status") != "failed" \
+                or "timeout" not in (psnap.get("reason") or ""):
+            fails.append("probe11 the 2s-deadline meta_selftests task should "
+                         "land failed with the reason naming timeout\n%s"
+                         % _result_text(pline))
+        elif psnap.get("rc") is not None:
+            fails.append("probe11 a timeout kill carries rc null (the OS "
+                         "code of the kill is never the child's verdict)\n%s"
+                         % json.dumps(psnap))
+        pr = p_call({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                     "params": {"name": "tasks_result",
+                                "arguments": {"taskId": ptask}}},
+                    deadline_s=30)
+        prbody = _json_text(pr) or {}
+        if prbody.get("verdict") != "FAIL":
+            fails.append("probe11 the timeout finish must be the FAIL "
+                         "verdict, never a false PASS\n%s" % _result_text(pr))
+        if not prbody.get("artifactPath") or not prbody.get("md5"):
+            fails.append("probe11 the timeout task still binds its artifact "
+                         "path and md5\n%s" % json.dumps(prbody))
+    finally:
+        try:
+            p_proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            p_proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            p_proc.kill()
+        p_err = p_proc.stderr.read().decode("utf-8", errors="replace")
+        if p_proc.returncode not in (0, None):
+            fails.append("probe11 the server process should exit 0 on stdin "
+                         "EOF, got %s" % p_proc.returncode)
+        if "Traceback" in p_err:
+            fails.append("probe11 the server stderr carries a traceback\n%s"
+                         % p_err[-500:])
+
     if fails:
         for line in fails:
             sys.stderr.write("T_MCP_FACE FAIL %s\n" % line)
         return 1
-    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (9 probe groups, "
-                     "%d capabilities, 18 live-call spot checks)\n"
+    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (11 probe groups, "
+                     "%d capabilities, 20 live-call spot checks)\n"
                      % len(EXPECTED_TOOLS))
     return 0
 
