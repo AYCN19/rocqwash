@@ -5,7 +5,7 @@
 
 Purpose.  Spawn the expanded MCP stdio server as a child process and drive
   one newline-delimited JSON-RPC session line by line, asserting the
-  51-capability face: the RQW08 legacy 8, the RQW13 batch-1 zero-network 13,
+  64-capability face: the RQW08 legacy 8, the RQW13 batch-1 zero-network 13,
   the engine-body ticket's three capabilities (graduated from
   docs/drafts/mcp-tool-specs-engine-body.md by the integration agent), the
   symbiosis ticket's one read-only capability (symbiosis_status, a
@@ -58,6 +58,17 @@ Purpose.  Spawn the expanded MCP stdio server as a child process and drive
   tools/vacgen_coq.py (ticket 14 wave 1, the Rocq domain support; the Lean
   vacgen_generate stays for the Lean domain, dual-domain coverage; its
   spec likewise transcribed from the tool's real argparse flag face).
+  The skills/experience/memory builtin read-face registration increment
+  adds the last six capabilities: skills_list / skills_get / exp_list /
+  exp_get / memory_list / memory_get, six in-server builtin faces (spec
+  kind builtin: no backing CLI, served in-process by the shared
+  dispatcher; zero network, zero writes, ungated; every payload passing
+  the serve-time credential scan, a hit being the typed
+  CREDENTIAL-SCAN-REFUSAL error result; the memory list face returns
+  per-card frontmatter summaries only and never a body, the privacy
+  boundary whose get-side counterpart is memory_get; the memory root is
+  env ROCQWASH_MEMORY_ROOT, else the in-repo fixture root
+  tests/fixtures/memory).
 
 Interface.  `python3 tests/t_mcp_face.py` (rostered in tests/run_tests.sh
   as case t_mcp_face on 20261115, audit finding P0-6; the roster count is
@@ -70,7 +81,7 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
   sessions of the same child shape):
   1  initialize -> protocolVersion echo plus serverInfo name rocqwash-mcp
   2  notifications/initialized -> no response line
-  3  tools/list -> exactly the 57 expected names in registration order,
+  3  tools/list -> exactly the 64 expected names in registration order,
      each with a description and a closed-object inputSchema; plus the
      micro-ticket schema-face vectors over three faces (schema-only):
      exp_append carries the optional actor string
@@ -102,6 +113,21 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
         "[SELFTEST] numeric_probe green: 42 vector(s), 0 fail"; the
         numeric-probe registration increment's face vector; zero
         network, zero repository writes)
+     4i the six builtin read faces (the skills/experience/memory
+        registration increment's face vectors, all on the in-repo
+        fixture/canon data, zero writes): skills_list {} -> the
+        rocqwash-skills-list/1 roster with the directory cross-check;
+        skills_get {"name": "coq-toy-replacement"} -> the SKILL.md full
+        text; exp_list {"tag": "mcp"} -> the filtered index rows;
+        exp_get {"id": "ENG-verify-blob-eol-before-rewrite"} -> the
+        canon card full text; memory_list {} -> three frontmatter
+        summaries with the body_face withheld (the sensitive card's
+        fake credential shape must not appear - the privacy boundary);
+        memory_get {"id": <clean fixture>} -> the full card text;
+        memory_get {"id": <sensitive fixture>} -> isError true with the
+        typed CREDENTIAL-SCAN-REFUSAL token naming the hit shapes and
+        never the fake credential value; memory_get {"id": <unknown>}
+        -> the fail-loud not-found face
      4h anchor_guard {"selftest": true} on a separate child session
         whose environment has ROCWASH_ROCQ and ROCWASH_COQCHK removed
         -> the honest skip face: isError true carrying "exit code: 111"
@@ -121,7 +147,10 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
   6  error faces -> resources/list -32601; unknown tool -32602; unknown
      argument on a new capability -32602; an array item starting with "-"
      -32602; a withheld enum choice on a command-shaped capability (the
-     red_dispatch auto preset) -32602; a malformed line -32700 with id null
+     red_dispatch auto preset) -32602; a malformed line -32700 with id null;
+     a leading-dash name and a path-separator name on the builtin
+     skills_get face -32602 (the no-leading-dash law and the bare-segment
+     guard both enforce on the builtin kind too)
   7  help gate -> the server's own --help invocation exits 0 with the
      argparse usage face on stdout (the "usage" anchor word and the prog
      name; locks the argparse flag gate against regression)
@@ -265,6 +294,17 @@ EXPECTED_TOOLS = [
     # server-side --require-fresh flag and the initialize repository
     # block hang their contracts on this measurement)
     "repo_sync_status",
+    # the skills/experience/memory builtin read-face registration
+    # increment (six in-server builtin faces, spec kind builtin: no
+    # backing CLI, served in-process by the shared dispatcher; zero
+    # network, zero writes, ungated; every payload passing the
+    # serve-time credential scan, a hit the typed
+    # CREDENTIAL-SCAN-REFUSAL error result; memory_list returns
+    # frontmatter summaries only, the privacy boundary; memory root =
+    # env ROCQWASH_MEMORY_ROOT, else tests/fixtures/memory;
+    # registration order as listed)
+    "skills_list", "skills_get", "exp_list", "exp_get",
+    "memory_list", "memory_get",
 ]
 
 # Frozen micro-ticket vector (mu-3): the full argparse flag face of
@@ -370,6 +410,34 @@ EXPECTED_VACGEN_COQ_ARGS = ["from_v", "taxonomy", "out", "limit", "selftest"]
 # --selftest is a pre-argparse route that shares the flag name, so it
 # stays in this face; the repo-sync registration increment).
 EXPECTED_REPO_SYNC_STATUS_ARGS = ["repo", "json", "selftest"]
+
+# Frozen builtin read-face vectors (the skills/experience/memory
+# registration increment): the wire parameter face of each new builtin
+# face, one-to-one against its schema properties, exactly the
+# EXPECTED_REPO_SYNC_STATUS_ARGS discipline (a builtin face declares no
+# CLI argv mapping, so the vector pins the params tuple instead; the two
+# list faces carry the empty parameter face).
+EXPECTED_SKILLS_LIST_ARGS = []
+EXPECTED_SKILLS_GET_ARGS = ["name"]
+EXPECTED_EXP_LIST_ARGS = ["tag", "type"]
+EXPECTED_EXP_GET_ARGS = ["id"]
+EXPECTED_MEMORY_LIST_ARGS = []
+EXPECTED_MEMORY_GET_ARGS = ["id"]
+
+# The memory fixture ids minted for this suite (tests/fixtures/memory/;
+# the third card is the negative vector: its body carries fake
+# credential-shaped strings and its memory_get call must land the typed
+# refusal without the fake value reaching the wire).
+MEMORY_FIXTURE_IDS = [
+    "mcp-face-clean-project", "mcp-face-clean-insight",
+    "mcp-face-sensitive-fixture",
+]
+MEMORY_FIXTURE_SENSITIVE_ID = "mcp-face-sensitive-fixture"
+MEMORY_FIXTURE_CLEAN_ID = "mcp-face-clean-project"
+# The fake credential value minted inside the sensitive fixture card; the
+# refusal face must never carry it (this literal is fixture text, not a
+# credential).
+MEMORY_FIXTURE_FAKE_VALUE = "FIXTURE0000000000000000000000000000"
 
 
 def _child_env():
@@ -498,6 +566,34 @@ def main():
             {"jsonrpc": "2.0", "id": 18, "method": "tools/call",
              "params": {"name": "numeric_probe",
                         "arguments": {"selftest": True}}},
+            {"jsonrpc": "2.0", "id": 19, "method": "tools/call",
+             "params": {"name": "skills_list", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 20, "method": "tools/call",
+             "params": {"name": "skills_get",
+                        "arguments": {"name": "coq-toy-replacement"}}},
+            {"jsonrpc": "2.0", "id": 21, "method": "tools/call",
+             "params": {"name": "exp_list",
+                        "arguments": {"tag": "mcp"}}},
+            {"jsonrpc": "2.0", "id": 22, "method": "tools/call",
+             "params": {"name": "exp_get",
+                        "arguments": {"id": "ENG-verify-blob-eol-before-rewrite"}}},
+            {"jsonrpc": "2.0", "id": 23, "method": "tools/call",
+             "params": {"name": "memory_list", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 24, "method": "tools/call",
+             "params": {"name": "memory_get",
+                        "arguments": {"id": MEMORY_FIXTURE_CLEAN_ID}}},
+            {"jsonrpc": "2.0", "id": 25, "method": "tools/call",
+             "params": {"name": "memory_get",
+                        "arguments": {"id": MEMORY_FIXTURE_SENSITIVE_ID}}},
+            {"jsonrpc": "2.0", "id": 26, "method": "tools/call",
+             "params": {"name": "memory_get",
+                        "arguments": {"id": "mcp-face-no-such-card"}}},
+            {"jsonrpc": "2.0", "id": 27, "method": "tools/call",
+             "params": {"name": "skills_get",
+                        "arguments": {"name": "-x"}}},
+            {"jsonrpc": "2.0", "id": 28, "method": "tools/call",
+             "params": {"name": "skills_get",
+                        "arguments": {"name": "no/slash/name"}}},
             "this line is not json",
         ]
         rc, lines, err = _session(requests)
@@ -837,6 +933,49 @@ def main():
                 fails.append("probe3h vacgen_coq_generate description "
                              "should name the contract token %s" % token)
 
+        # Probe 3x: the skills/experience/memory builtin read-face
+        # registration increment's schema vectors.  Each builtin face has
+        # no CLI argv, so the frozen vector pins the wire parameter face
+        # (the params tuple, mirrored by the schema properties) one-to-one,
+        # exactly the EXPECTED_REPO_SYNC_STATUS_ARGS discipline; the two
+        # list faces carry the empty parameter face.  The memory-face
+        # descriptions must name the root chain (env ROCQWASH_MEMORY_ROOT,
+        # the in-repo fixture default), the privacy boundary, and the
+        # serve-time credential scan with its frozen token set.
+        builtin_vectors = [
+            ("skills_list", EXPECTED_SKILLS_LIST_ARGS,
+             ("skills_get", "cross_check", "summaryZh")),
+            ("skills_get", EXPECTED_SKILLS_GET_ARGS,
+             ("SKILL.md", "bare single path segment",
+              "CREDENTIAL-SCAN-REFUSAL")),
+            ("exp_list", EXPECTED_EXP_LIST_ARGS,
+             ("exp_get", "tag", "type", "zero-count")),
+            ("exp_get", EXPECTED_EXP_GET_ARGS,
+             ("experience/_index.json", "repository root",
+              "CREDENTIAL-SCAN-REFUSAL")),
+            ("memory_list", EXPECTED_MEMORY_LIST_ARGS,
+             ("ROCQWASH_MEMORY_ROOT", "tests/fixtures/memory",
+              "memory_get", "never a card body",
+              "C:/Users/Live/.zcode/cli/memories/projects/<key>/memory")),
+            ("memory_get", EXPECTED_MEMORY_GET_ARGS,
+             ("ROCQWASH_MEMORY_ROOT", "CREDENTIAL-SCAN-REFUSAL", "ghp_",
+              "github_pat_", "PRIVATE KEY", "password=", "api_key=",
+              "bare single path segment")),
+        ]
+        for face_name, want_args, tokens in builtin_vectors:
+            fb_spec = by_name.get(face_name) or {}
+            fb_props = list((fb_spec.get("inputSchema") or {})
+                            .get("properties") or {})
+            if fb_props != want_args:
+                fails.append("probe3x %s schema params must match the wire "
+                             "parameter face one-to-one\nexpected=%r\nactual=%r"
+                             % (face_name, want_args, fb_props))
+            fb_desc = fb_spec.get("description") or ""
+            for token in tokens:
+                if token not in fb_desc:
+                    fails.append("probe3x %s description should name the "
+                                 "contract token %s" % (face_name, token))
+
         # Probe 4a: http_backoff live call
         r3 = _by_id(lines, 3)
         text3 = _result_text(r3)
@@ -928,6 +1067,133 @@ def main():
             fails.append("probe4g numeric_probe exit 0 + 42-vector green "
                          "face missing\n%s" % text18)
 
+        # Probe 4i: the six builtin read faces (the skills/experience/
+        # memory registration increment's face vectors; all in-repo
+        # fixture/canon data, zero network, zero writes; the memory-list
+        # privacy boundary and the memory-get typed refusal negative
+        # vector ride here too).
+        r19 = _by_id(lines, 19)
+        text19 = _result_text(r19)
+        if not r19 or r19.get("result", {}).get("isError"):
+            fails.append("probe4i skills_list should not be an error\n%s"
+                         % text19)
+        else:
+            try:
+                sl = json.loads(text19)
+            except ValueError as exc:
+                fails.append("probe4i skills_list should be one JSON "
+                             "object (%s)\n%s" % (exc, text19[:200]))
+                sl = None
+            if sl is not None:
+                if sl.get("schema") != "rocqwash-skills-list/1" \
+                        or sl.get("count", 0) < 1 \
+                        or "coq-toy-replacement" not in \
+                        [s.get("name") for s in sl.get("skills", [])] \
+                        or set(sl.get("cross_check", {})) != \
+                        {"in_index_missing_on_disk",
+                         "on_disk_missing_in_index"}:
+                    fails.append("probe4i skills_list JSON face drifted\n%s"
+                                 % text19[:300])
+        r20 = _by_id(lines, 20)
+        text20 = _result_text(r20)
+        if not r20 or r20.get("result", {}).get("isError"):
+            fails.append("probe4i skills_get should not be an error\n%s"
+                         % text20)
+        elif "coq-toy-replacement" not in text20:
+            fails.append("probe4i skills_get should carry the SKILL.md "
+                         "frontmatter name\n%s" % text20[:200])
+        r21 = _by_id(lines, 21)
+        text21 = _result_text(r21)
+        if not r21 or r21.get("result", {}).get("isError"):
+            fails.append("probe4i exp_list should not be an error\n%s"
+                         % text21)
+        else:
+            try:
+                el = json.loads(text21)
+            except ValueError as exc:
+                fails.append("probe4i exp_list should be one JSON object "
+                             "(%s)\n%s" % (exc, text21[:200]))
+                el = None
+            if el is not None:
+                if el.get("schema") != "rocqwash-exp-list/1" \
+                        or el.get("count", 0) < 1 \
+                        or el.get("total", 0) < el.get("count", 0) \
+                        or el.get("filters") != {"tag": "mcp", "type": None} \
+                        or any("mcp" not in (e.get("tags") or [])
+                               for e in el.get("entries", [])):
+                    fails.append("probe4i exp_list tag filter face drifted\n%s"
+                                 % text21[:300])
+        r22 = _by_id(lines, 22)
+        text22 = _result_text(r22)
+        if not r22 or r22.get("result", {}).get("isError"):
+            fails.append("probe4i exp_get should not be an error\n%s"
+                         % text22)
+        elif "ENG-verify-blob-eol-before-rewrite" not in text22 \
+                or "## 中文正本" not in text22:
+            fails.append("probe4i exp_get should carry the canon card full "
+                         "text (id line plus the Chinese-canon section)\n%s"
+                         % text22[:200])
+        r23 = _by_id(lines, 23)
+        text23 = _result_text(r23)
+        if not r23 or r23.get("result", {}).get("isError"):
+            fails.append("probe4i memory_list should not be an error\n%s"
+                         % text23)
+        else:
+            try:
+                ml = json.loads(text23)
+            except ValueError as exc:
+                fails.append("probe4i memory_list should be one JSON "
+                             "object (%s)\n%s" % (exc, text23[:200]))
+                ml = None
+            if ml is not None:
+                ids = [c.get("id") for c in ml.get("cards", [])]
+                if ml.get("schema") != "rocqwash-memory-list/1" \
+                        or sorted(ids) != sorted(MEMORY_FIXTURE_IDS) \
+                        or "withheld" not in str(ml.get("body_face", "")):
+                    fails.append("probe4i memory_list roster face drifted\n%s"
+                                 % text23[:300])
+                # the privacy boundary: no card body on the list face, and
+                # the sensitive card's fake credential shape must not leak
+                if "Fixture body (project)" in text23 \
+                        or "Fixture body (insight)" in text23 \
+                        or "ghp_" in text23 \
+                        or MEMORY_FIXTURE_FAKE_VALUE in text23:
+                    fails.append("probe4i memory_list leaked card-body or "
+                                 "credential-shape content (privacy "
+                                 "boundary red)\n%s" % text23[:300])
+        r24 = _by_id(lines, 24)
+        text24 = _result_text(r24)
+        if not r24 or r24.get("result", {}).get("isError"):
+            fails.append("probe4i memory_get clean card should not be an "
+                         "error\n%s" % text24)
+        elif "name: mcp-face-clean-project" not in text24 \
+                or "Fixture body (project)" not in text24:
+            fails.append("probe4i memory_get clean card should carry the "
+                         "full card text (frontmatter plus body)\n%s"
+                         % text24[:200])
+        r25 = _by_id(lines, 25)
+        text25 = _result_text(r25)
+        if not r25 or not r25.get("result", {}).get("isError"):
+            fails.append("probe4i memory_get sensitive card should land "
+                         "the typed refusal (isError true)\n%s" % text25)
+        elif "CREDENTIAL-SCAN-REFUSAL" not in text25 \
+                or "ghp_" not in text25 or "api_key=" not in text25:
+            fails.append("probe4i memory_get typed refusal should name the "
+                         "CREDENTIAL-SCAN-REFUSAL token and the hit "
+                         "shapes\n%s" % text25[:250])
+        elif MEMORY_FIXTURE_FAKE_VALUE in text25:
+            fails.append("probe4i memory_get refusal leaked the fake "
+                         "credential value (the payload must never reach "
+                         "the wire)\n%s" % text25[:250])
+        r26 = _by_id(lines, 26)
+        text26 = _result_text(r26)
+        if not r26 or not r26.get("result", {}).get("isError"):
+            fails.append("probe4i memory_get unknown id should be a "
+                         "fail-loud not-found error\n%s" % text26)
+        elif "memory card not found" not in text26:
+            fails.append("probe4i memory_get unknown id should carry the "
+                         "not-found face\n%s" % text26[:200])
+
         # Probe 5: default deny negative sample
         r6 = _by_id(lines, 6)
         text6 = _result_text(r6)
@@ -992,6 +1258,18 @@ def main():
             fails.append("probe6f a withheld enum choice (the red_dispatch "
                          "auto preset) should be refused at the guard "
                          "-32602, never forwarded to the CLI")
+        r27 = _by_id(lines, 27)
+        if not r27 or r27.get("error", {}).get("code") != -32602:
+            fails.append("probe6g a leading-dash name on the builtin "
+                         "skills_get face should be refused at the guard "
+                         "-32602 (the no-leading-dash law applies to the "
+                         "builtin kind too)")
+        r28 = _by_id(lines, 28)
+        if not r28 or r28.get("error", {}).get("code") != -32602:
+            fails.append("probe6h a path-separator name on the builtin "
+                         "skills_get face should be refused at the guard "
+                         "-32602 (the bare-segment guard applies to the "
+                         "builtin kind too)")
         parse_errors = [l for l in lines
                         if l.get("error", {}).get("code") == -32700]
         if len(parse_errors) != 1 or parse_errors[0].get("id") is not None:
@@ -1157,7 +1435,7 @@ def main():
             sys.stderr.write("T_MCP_FACE FAIL %s\n" % line)
         return 1
     sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (9 probe groups, "
-                     "%d capabilities, 10 live-call spot checks)\n"
+                     "%d capabilities, 18 live-call spot checks)\n"
                      % len(EXPECTED_TOOLS))
     return 0
 

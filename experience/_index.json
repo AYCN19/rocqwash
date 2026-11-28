@@ -1,0 +1,476 @@
+{
+ "schema": "rocqwash.experience.index/1",
+ "generated": "2026-11-28",
+ "t1Criteria": "general tool lessons, process discipline, methodology; project-specific anchor tables excluded; the 24 sensitive-isolated source cards excluded by dispatch mandate",
+ "bilingualCanon": "20261128 user order: each card carries a Chinese original section (## 中文正本) first as the machine-check carrier surface, then a pure English mirror (## EN mirror); the wording, jargon, and AI-flavor gates run on the Chinese surface",
+ "cardShape": "ENG-<slug>.md with frontmatter id/titleZh+titleEn/tags/type/related-skill/provenance/updated/status, then 中文正本, then EN mirror (What / Why / How to apply)",
+ "entries": [
+  {
+   "id": "ENG-verify-blob-eol-before-rewrite",
+   "titleZh": "工具改写仓库文件前，先按字节核对已提交内容的行尾",
+   "titleEn": "Verify a blob's line endings before any tool rewrites it",
+   "tags": [
+    "git",
+    "line-endings",
+    "blobs",
+    "plumbing"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-verify-blob-eol-before-rewrite.md"
+  },
+  {
+   "id": "ENG-acceptance-readings-full-set",
+   "titleZh": "验收读数取自全量集合，而不是截断视图",
+   "titleEn": "Acceptance readings come from full sets, not truncated views",
+   "tags": [
+    "verification",
+    "tooling",
+    "acceptance"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-acceptance-readings-full-set.md"
+  },
+  {
+   "id": "ENG-mcp-ledger-vs-worktree-boundary",
+   "titleZh": "MCP 记账工具写入的是服务自己的记录树，不是贡献工作树",
+   "titleEn": "The MCP exp_append ledger is not the contribution worktree",
+   "tags": [
+    "mcp",
+    "tools",
+    "repo-hygiene"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-mcp-ledger-vs-worktree-boundary.md"
+  },
+  {
+   "id": "ENG-canonical-first-release-claim",
+   "titleZh": "认领题目先核对主干已落内容，再动工",
+   "titleEn": "Check what already landed before claiming a topic",
+   "tags": [
+    "process",
+    "claiming",
+    "github-api"
+   ],
+   "type": "process-discipline",
+   "related-skill": null,
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-canonical-first-release-claim.md"
+  },
+  {
+   "id": "ENG-windows-runner-selftest-skip-normal",
+   "titleZh": "Windows 自托管运行器跳过自检任务是常态，不是故障",
+   "titleEn": "A skipped self-test job on a Windows self-hosted runner is normal",
+   "tags": [
+    "ci",
+    "windows",
+    "runners"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "cw-ci-sop",
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-windows-runner-selftest-skip-normal.md"
+  },
+  {
+   "id": "ENG-alternation-guard-rows-md-only",
+   "titleZh": "交替形术语行只存在于表格面，不进机器词表",
+   "titleEn": "Alternation-guard terminology rows live on the markdown face only",
+   "tags": [
+    "tooling",
+    "terminology",
+    "seeds"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "rocqwash-idle-driver-blobfidelity-20261127"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-alternation-guard-rows-md-only.md"
+  },
+  {
+   "id": "ENG-interpolate-pinned-paths-into-asks",
+   "titleZh": "脚本内定死的常量对执行单元不可见，要内插进任务说明",
+   "titleEn": "Script-pinned constants are invisible to agents; interpolate them into asks",
+   "tags": [
+    "assignment",
+    "toolchain",
+    "cache"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-dispatch-protocol",
+   "provenance": [
+    "toolchain-preamble-broadcast-20261124"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-interpolate-pinned-paths-into-asks.md"
+  },
+  {
+   "id": "ENG-pre-dispatch-ask-self-check",
+   "titleZh": "分派前逐单元自问：它的任务说明是否带着所需全部坐标",
+   "titleEn": "Before assignment, ask whether each agent's ask carries its coordinates",
+   "tags": [
+    "assignment",
+    "review-checklist"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-dispatch-protocol",
+   "provenance": [
+    "toolchain-preamble-broadcast-20261124"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-pre-dispatch-ask-self-check.md"
+  },
+  {
+   "id": "ENG-heavy-piece-split-into-leaves",
+   "titleZh": "重件拆成叶子面，逐叶独立证书并行推进",
+   "titleEn": "Split heavy pieces into leaf faces with per-leaf certificates",
+   "tags": [
+    "methodology",
+    "scheduling",
+    "splitting",
+    "parallelism"
+   ],
+   "type": "methodology",
+   "related-skill": "cw-dispatch-protocol",
+   "provenance": [
+    "heavypiece-leafsplit-20261122",
+    "leaf-face-heavy-split-directive-20261121"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-heavy-piece-split-into-leaves.md"
+  },
+  {
+   "id": "ENG-exclusive-window-serial-access",
+   "titleZh": "需要独占窗的执行单元必须串行或错峰获取",
+   "titleEn": "Agents needing an exclusive window must serialize or stagger",
+   "tags": [
+    "scheduling",
+    "resources"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-dispatch-protocol",
+   "provenance": [
+    "heavypiece-leafsplit-20261122"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-exclusive-window-serial-access.md"
+  },
+  {
+   "id": "ENG-donor-pin-not-consume",
+   "titleZh": "外部携公理供体只钉接口，绝不进证明消费",
+   "titleEn": "Pin external axiom-carrying donors; never consume them in proofs",
+   "tags": [
+    "coq",
+    "axioms",
+    "interface"
+   ],
+   "type": "methodology",
+   "related-skill": "coq-toy-replacement",
+   "provenance": [
+    "donor-pin-not-consume-20261122"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-donor-pin-not-consume.md"
+  },
+  {
+   "id": "ENG-certificate-inheritance-on-byte-identity",
+   "titleZh": "逐字节相同先继承证书，再考虑复验",
+   "titleEn": "Inherit certificates on byte identity before re-verifying",
+   "tags": [
+    "verification",
+    "inheritance",
+    "md5"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-ci-sop",
+   "provenance": [
+    "cert-inheritance-completion-20261122"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-certificate-inheritance-on-byte-identity.md"
+  },
+  {
+   "id": "ENG-report-slice-truncation-kills-pending-items",
+   "titleZh": "报告切幅只服务展示，待决字段全文先写盘",
+   "titleEn": "Slice reports for display only; decision fields go to disk in full",
+   "tags": [
+    "reporting",
+    "scripting"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "cw-wf-dispatch",
+   "provenance": [
+    "report-slice-truncation-20261122"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-report-slice-truncation-kills-pending-items.md"
+  },
+  {
+   "id": "ENG-mtime-back-to-back-write-flake",
+   "titleZh": "背靠背两次写盘让 mtime 严格比较成为概率性抖动",
+   "titleEn": "Back-to-back fixture writes make mtime strictness a flake",
+   "tags": [
+    "testing",
+    "filesystem",
+    "flakiness"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "mtime-backtoback-write-flake-20261116",
+    "mtime-backtoback-write-flake-20261117"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-mtime-back-to-back-write-flake.md"
+  },
+  {
+   "id": "ENG-ci-green-align-then-verify-on-new-anchor",
+   "titleZh": "云端检查全绿后立即对齐并基于新锚点复验",
+   "titleEn": "On CI green, align and verify against the new anchor immediately",
+   "tags": [
+    "ci",
+    "alignment",
+    "git"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-ci-sop",
+   "provenance": [
+    "ci-green-align-anchor-verify-20261116"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-ci-green-align-then-verify-on-new-anchor.md"
+  },
+  {
+   "id": "ENG-standing-constraints-canon",
+   "titleZh": "每个执行单元都继承的常设约束集",
+   "titleEn": "The standing constraint set every agent inherits",
+   "tags": [
+    "process",
+    "constructivity",
+    "language-gates"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-wf-dispatch",
+   "provenance": [
+    "standing-constraints-20261123",
+    "standing-constraints-canonical-20261123"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-standing-constraints-canon.md"
+  },
+  {
+   "id": "ENG-exp-append-title-body-contract",
+   "titleZh": "exp_append 只吃标题加正文，整文件卡要先重铸",
+   "titleEn": "exp_append ingests title and body; reforge whole-file cards first",
+   "tags": [
+    "mcp",
+    "knowledge-base"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "repo-exp-candidates.md section C (feeding note)"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-exp-append-title-body-contract.md"
+  },
+  {
+   "id": "ENG-ci-green-watch-sentinel-three-states",
+   "titleZh": "CI 绿监视脚本三种退出状态，各有各的下一步",
+   "titleEn": "CI green sentinel: three exit states, each with its own move",
+   "tags": [
+    "ci",
+    "sentinel",
+    "scripting"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "cw-ci-sop",
+   "provenance": [
+    "ci-green-watch-sentinel-usage-20261117"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-ci-green-watch-sentinel-three-states.md"
+  },
+  {
+   "id": "ENG-coqc-loadpath-ambiguity-mirror",
+   "titleZh": "用硬链接镜像诊断 coqc 装载路径二义",
+   "titleEn": "Diagnose coqc loadpath ambiguity with a hard-link mirror",
+   "tags": [
+    "coq",
+    "loadpath",
+    "diagnostics"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "coq-toy-replacement",
+   "provenance": [
+    "coqc-multi-q-ambiguity-mirror-20261119"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-coqc-loadpath-ambiguity-mirror.md"
+  },
+  {
+   "id": "ENG-stale-vo-digest-cascade",
+   "titleZh": "旧 .vo 的陈旧是摘要级联，由装载器报错驱动修复",
+   "titleEn": "Stale .vo staleness is a digest cascade driven by the loader error",
+   "tags": [
+    "coq",
+    "build",
+    "caching"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "coq-toy-replacement",
+   "provenance": [
+    "coqc-multi-q-ambiguity-mirror-20261119"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-stale-vo-digest-cascade.md"
+  },
+  {
+   "id": "ENG-guard-command-must-be-cmd-form",
+   "titleZh": "温控包裹的 -Command 串必须是 cmd 形，不是 PowerShell 形",
+   "titleEn": "The thermal-guard -Command string must be cmd form, not PowerShell",
+   "tags": [
+    "windows",
+    "cmd",
+    "thermal-guard"
+   ],
+   "type": "tool-lesson",
+   "related-skill": "cw-dispatch-protocol",
+   "provenance": [
+    "cpu-guard-command-cmd-form-20261119"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-guard-command-must-be-cmd-form.md"
+  },
+  {
+   "id": "ENG-five-gate-language-discipline",
+   "titleZh": "五项语言检查与以登记为准的豁免制",
+   "titleEn": "Five language gates with a registration-based exemption system",
+   "tags": [
+    "language-gates",
+    "deliverables"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-crossline-assets",
+   "provenance": [
+    "five-gate-language-ops-20261117"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-five-gate-language-discipline.md"
+  },
+  {
+   "id": "ENG-cold-build-four-shortcuts",
+   "titleZh": "一次冷编之后，重跑可走四条加速通路",
+   "titleEn": "After one cold build, four acceleration paths apply on re-runs",
+   "tags": [
+    "methodology",
+    "build",
+    "verification"
+   ],
+   "type": "methodology",
+   "related-skill": "coq-toy-replacement",
+   "provenance": [
+    "leaf-face-heavy-split-directive-20261121"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-cold-build-four-shortcuts.md"
+  },
+  {
+   "id": "ENG-pitfall-numbers-are-local",
+   "titleZh": "坑册编号是局部坐标，检索靠症状串",
+   "titleEn": "Pitfall numbers are local coordinates; retrieve by symptom string",
+   "tags": [
+    "knowledge-base",
+    "references"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-crossline-assets",
+   "provenance": [
+    "pitfall-numbering-drift-20261117"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-pitfall-numbers-are-local.md"
+  },
+  {
+   "id": "ENG-verify-fingerprint-before-citing-canonical",
+   "titleZh": "引用单源正本前先实测指纹",
+   "titleEn": "Re-measure the fingerprint before citing a single-source canonical",
+   "tags": [
+    "process",
+    "single-source",
+    "integrity"
+   ],
+   "type": "process-discipline",
+   "related-skill": "cw-crossline-assets",
+   "provenance": [
+    "single-source-md5-pointer-drift-20261117"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-verify-fingerprint-before-citing-canonical.md"
+  },
+  {
+   "id": "ENG-windows-eacces-embedded-manifest",
+   "titleZh": "一切 spawn 都报 EACCES 时，查内嵌 requireAdministrator 清单",
+   "titleEn": "EACCES on every spawn points at an embedded requireAdministrator manifest",
+   "tags": [
+    "windows",
+    "permissions",
+    "tooling"
+   ],
+   "type": "tool-lesson",
+   "related-skill": null,
+   "provenance": [
+    "sandbox-eacces-avlock"
+   ],
+   "updated": "2026-11-28",
+   "status": "canon",
+   "path": "experience/ENG-windows-eacces-embedded-manifest.md"
+  }
+ ]
+}
