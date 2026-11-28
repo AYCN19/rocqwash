@@ -4,8 +4,9 @@ Purpose.  Expose the repository tool capability surface over the Model
   dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the
   --http face (POST application/json on /mcp, streamable-style
   request/response; Python stdlib http.server, zero new dependencies).
-  64 registered capabilities; default deny for the network and heavy
-  capabilities, credential zero contact, per-call timeout.
+  68 registered capabilities (64 standing plus the four async task
+  faces); default deny for the network and heavy capabilities,
+  credential zero contact, per-call timeout.
 Interface.  `python -I mcp_server.py [--stdio] [--http PORT [--http-host HOST]]
   [--require-fresh] [--selftest]`; the flag gate runs before any service
   loop: --selftest exits with the frozen vectors, --help exits 0, an
@@ -14,11 +15,12 @@ Interface.  `python -I mcp_server.py [--stdio] [--http PORT [--http-host HOST]]
   refresh command.  The service face needs ROCWASH_HOME at the repository
   root and answers one compact JSON-RPC 2.0 object per request (contract:
   docs/mcp.md; the HTTP binding and auth posture in the extended contract).
-Dependencies.  Python 3 standard library only (argparse, hashlib
-  [selftest digest], http.client [selftest smoke only], http.server,
-  json, os, subprocess, sys, threading); registered CLIs resolve under
-  ROCWASH_HOME.
-Evidence.  tests/t_mcp_face.py asserts the 64-name roster and the wire
+Dependencies.  Python 3 standard library only (argparse, atexit,
+  collections, hashlib [selftest digest], hmac [selftest token gate],
+  http.client [selftest smoke only], http.server, json, os, signal
+  [POSIX tree kill], subprocess, sys, tempfile [task artifacts], time,
+  threading); registered CLIs resolve under ROCWASH_HOME.
+Evidence.  tests/t_mcp_face.py asserts the 68-name roster and the wire
   contract; --selftest self-proofs the frozen interface-shape and
   dispatcher round-trip vectors (initialize with the repository version
   block, tools/list, one tools/call shape, the require-fresh refusal),
@@ -40,6 +42,26 @@ Exit-codes.  0 green (selftest pass, --help, stdin end of file); 1 selftest
 #   is read; child stdout and stderr are captured, never merged into the
 #   protocol stream; every call runs under ROCWASH_MCP_TIMEOUT (default
 #   300) and a timed-out child is reported as failed.
+# Async task layer (the M-U tasks faces): the four task-kind faces
+#   (tasks_create/tasks_status/tasks_cancel/tasks_result) admit, poll,
+#   cancel and judge slow-lane children in one background worker thread
+#   per server process.  Discipline: the unfinished-task queue is bounded
+#   (TASKS_QUEUE_CAP = 4; overflow is the typed TASK-QUEUE-FULL refusal,
+#   never a silent drop); the same unfinished lane refuses a second
+#   admission (typed TASK-LANE-BUSY); the registry is one threading.Lock
+#   (a Condition on the same lock wakes the worker); a child past its
+#   deadline (ROCWASH_MCP_TASKS_TIMEOUT, default 1800 s) and a
+#   tasks_cancel both kill the whole process tree (Windows taskkill /T /F,
+#   POSIX killpg on the child's own process group).  Honesty: every task
+#   binds one artifact path (the captured-output log under the system
+#   temp directory, md5 taken at finalize -- zero repository bytes) and
+#   the verdict is PASS only for a done task with rc 0; a failed finish
+#   (non-zero rc, spawn failure, timeout) is FAIL and a never-started or
+#   cancelled task is NOT-RUN, the two never mixed.  Lane children run
+#   with cwd = the repository root and PYTHONUTF8=1; the generic lane's
+#   flag set is exactly the flags the target tool's registered MCP faces
+#   already expose, so no withheld write face can be formed from the
+#   task wire.
 # HTTP face detail: the listener binds 127.0.0.1 unless --http-host
 #   widens it (trusted-network-only: the endpoint performs no
 #   authentication unless ROCWASH_MCP_TOKEN is configured - then every
@@ -70,15 +92,20 @@ Exit-codes.  0 green (selftest pass, --help, stdin end of file); 1 selftest
 
 
 import argparse
+import atexit
+import collections
 import hashlib
 import hmac
 import http.client
 import http.server
 import json
 import os
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 
 PROTOCOL_VERSION_DEFAULT = "2024-11-05"
 SERVER_NAME = "rocqwash-mcp"
@@ -115,7 +142,11 @@ HTTP_MAX_BODY_BYTES = 32 * 1024 * 1024
 # increment (one read-only local-git staleness face over the landed
 # tools/repo_sync_status.py; the server-side --require-fresh flag and
 # the initialize repository block hang their contracts on this
-# measurement); a roster change re-freezes this value and
+# measurement), plus the M-U async-task registration increment (four
+# in-server faces of spec kind task: tasks_create, tasks_status,
+# tasks_cancel, tasks_result -- no backing CLI, the slow-lane admission
+# family served in-process by the shared dispatcher over a bounded
+# worker queue); a roster change re-freezes this value and
 # EXPECTED_TOOLS in tests/t_mcp_face.py in the same round.
 # The skills/experience/memory builtin read-face registration increment
 # (six faces, all zero-network, all ungated) lands the third spec kind
@@ -125,7 +156,7 @@ HTTP_MAX_BODY_BYTES = 32 * 1024 * 1024
 # in-process by the shared dispatcher, every payload passing the
 # serve-time credential scan (a hit is the typed CREDENTIAL-SCAN-REFUSAL
 # error result).
-SELFTEST_ROSTER_COUNT = 64
+SELFTEST_ROSTER_COUNT = 68
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -593,6 +624,620 @@ def _face_memory_get(msg_id, arguments):
             True,
         )
     return _tool_result(msg_id, _credential_scan_or_refuse(text), False)
+
+
+# ---- M-U async task layer (the tasks faces).  Four in-server faces of
+# spec kind "task": tasks_create (slow-lane admission), tasks_status
+# (poll), tasks_cancel (tree kill), tasks_result (terminal verdict).
+# Like the builtin read faces they are served in-process by the shared
+# dispatcher, but they are not read faces: tasks_create returns one
+# taskId immediately and a daemon worker thread later spawns the lane
+# child (cwd = the repository root, PYTHONUTF8=1 forced, captured pipes
+# drained while the child runs), so a call never blocks on lane work.
+# Discipline (M-U7): the unfinished-task queue is bounded
+# (TASKS_QUEUE_CAP; overflow is the typed TASK-QUEUE-FULL refusal, never
+# a silent drop), the same unfinished lane refuses a second admission
+# (typed TASK-LANE-BUSY), the registry is guarded by one threading.Lock
+# (a threading.Condition on the same lock wakes the worker), a child
+# past its deadline (ROCWASH_MCP_TASKS_TIMEOUT, default
+# TASKS_DEFAULT_TIMEOUT_S) dies by the whole-tree kill (Windows
+# taskkill /T /F, POSIX killpg on the child's own process group) and
+# lands failed with the reason naming timeout, and tasks_cancel kills
+# the tree the same way.  Honesty (M-U6): every task binds one artifact
+# path (the captured-output log under the system temp directory -- zero
+# repository bytes) with its md5 taken at finalize, the verdict is PASS
+# only for a done task with rc 0, every failed finish is FAIL, and the
+# never-started / cancelled states are NOT-RUN -- NOT-RUN and failed
+# never mix.  Routing (M-U5): the four named lanes
+# (ratchet_measure / meta_selftests / run_tests / vacgen_batch) are the
+# recommended route for all long-running lane work; the generic lane
+# runs one registered tools/ CLI face of this server with only the flags
+# its own registered MCP faces already expose, so no withheld write face
+# can be formed from the task wire.  Typed guard refusals ride the
+# shared -32602 wire code with the token in the message
+# (TASK-LANE-UNKNOWN, TASK-LANE-BUSY, TASK-QUEUE-FULL, TASK-TOOL-CONFLICT,
+# TASK-ARGS-CONFLICT, TASK-ARGS-FLAG, TASK-ARGS-EMPTY, TASK-TOOL-UNKNOWN,
+# TASK-NET-GATED, TASK-UNKNOWN-ID, TASK-NOT-CANCELLABLE,
+# TASK-NOT-TERMINAL).
+
+TASKS_QUEUE_CAP = 4
+TASKS_DEFAULT_TIMEOUT_S = 1800
+TASKS_TIMEOUT_ENV = "ROCQWASH_MCP_TASKS_TIMEOUT"
+TASKS_STDOUT_TAIL_CHARS = 2048
+# Per-server-process artifact root: two servers mint the same tsk_ serials,
+# so the pid-qualified subdirectory keeps one process from overwriting
+# another's bound artifact (the md5 binding stays byte-true per process).
+TASKS_ARTIFACT_DIR = os.path.join(
+    tempfile.gettempdir(), "rocqwash-task-artifacts", str(os.getpid())
+)
+TASKS_TERMINAL_STATES = ("done", "failed", "cancelled", "not-run")
+
+# The registry: one lock guards the task table, the admission counter
+# and every state transition; the Condition on the same lock wakes the
+# worker when a task is admitted or cancelled.
+_TASKS_LOCK = threading.Lock()
+_TASKS_COND = threading.Condition(_TASKS_LOCK)
+_TASKS = {}
+_TASKS_QUEUE = collections.deque()
+_TASKS_COUNTER = 0
+_TASKS_WORKER = None
+_TASKS_SHUTDOWN = False
+
+# The frozen slow-lane table (the M-U5 route): each named lane fixes its
+# whole child command line; only the generic lane takes a caller-named
+# tool and only the generic and vacgen_batch lanes take caller args.
+_TASKS_LANES = (
+    "ratchet_measure",
+    "meta_selftests",
+    "run_tests",
+    "vacgen_batch",
+    "generic",
+)
+
+
+def _tasks_lane_argv(lane, home, tool, args_tail):
+    """Build the child command line for one admitted lane task (M-U5).
+
+    Named lanes pin their whole command line; generic resolves the
+    registered face's underlying CLI under the repository root; the
+    caller args tail rides only where the lane law allows it."""
+    if lane == "ratchet_measure":
+        return [
+            sys.executable, "-I",
+            os.path.join(home, "tools", "capability_ratchet.py"),
+            "--measure",
+        ]
+    if lane == "meta_selftests":
+        return [
+            sys.executable, "-I", "-B",
+            os.path.join(home, "tests", "test_tool_selftests.py"),
+        ]
+    if lane == "run_tests":
+        return ["bash", os.path.join("tests", "run_tests.sh")]
+    if lane == "vacgen_batch":
+        return [sys.executable, "-I", os.path.join(home, "tools", "vacgen.py")] + list(args_tail)
+    if lane == "generic":
+        cli_path = os.path.join(home, TOOLS_BY_NAME[tool]["cli"])
+        return [sys.executable, "-I", cli_path] + list(args_tail)
+    raise InvalidParams(
+        "TASK-LANE-UNKNOWN: lane '{0}' is not one of: {1}".format(
+            lane, ", ".join(_TASKS_LANES)
+        )
+    )
+
+
+def _tasks_registered_flags(tool):
+    """The flag set the target tool's registered MCP faces already expose:
+    the union of its arg_map value flags (positional '@N' rows carry no
+    flag token).  A task can never pass a flag outside its tool's
+    registered exposure surface, so no withheld write face can be
+    formed from the task wire."""
+    spec = TOOLS_BY_NAME.get(tool)
+    if spec is None:
+        return set()
+    return {flag for _key, flag in spec.get("arg_map", ()) if not flag.startswith("@")}
+
+
+def _tasks_vacgen_batch_flags():
+    """The vacgen_batch lane's allowed flag family: the union of the two
+    registered vacgen.py faces (vacgen_generate, statement_probes), which
+    is the registered exposure surface of tools/vacgen.py (the
+    --in/--out family rides here)."""
+    flags = set()
+    for name in ("vacgen_generate", "statement_probes"):
+        flags |= _tasks_registered_flags(name)
+    return flags
+
+
+def _tasks_check_args(lane, flags_allowed, args):
+    """Validate one caller args array for the lanes that take one: every
+    item is a non-empty string; a flag item (leading dash) must already
+    be exposed on the lane's registered face set.  Values pass through.
+    Returns the argv tail."""
+    tail = []
+    for item in args:
+        if item == "":
+            raise InvalidParams(
+                "TASK-ARGS-EMPTY: lane '{0}' refuses an empty args item".format(lane)
+            )
+        if item.startswith("-") and item not in flags_allowed:
+            raise InvalidParams(
+                "TASK-ARGS-FLAG: lane '{0}' refuses flag '{1}'; only flags already "
+                "exposed on the tool's registered MCP faces may be passed".format(
+                    lane, item
+                )
+            )
+        tail.append(item)
+    return tail
+
+
+def _tasks_admit_locked(lane):
+    """Admission law under the held registry lock: the same unfinished
+    lane refuses a second admission (TASK-LANE-BUSY) and the unfinished
+    queue is bounded (TASK-QUEUE-FULL; cap TASKS_QUEUE_CAP).  Both are
+    typed refusals, never a silent drop."""
+    unfinished = 0
+    unfinished_lanes = set()
+    for record in _TASKS.values():
+        if record["status"] in ("queued", "running"):
+            unfinished += 1
+            unfinished_lanes.add(record["lane"])
+    if lane in unfinished_lanes:
+        raise InvalidParams(
+            "TASK-LANE-BUSY: lane '{0}' already has an unfinished task; poll it "
+            "with tasks_status or cancel it with tasks_cancel before admitting "
+            "another".format(lane)
+        )
+    if unfinished >= TASKS_QUEUE_CAP:
+        raise InvalidParams(
+            "TASK-QUEUE-FULL: {0} unfinished tasks already fill the bounded "
+            "queue (cap {1}); drain one with tasks_status/tasks_result before "
+            "admitting another".format(unfinished, TASKS_QUEUE_CAP)
+        )
+
+
+def _tasks_ensure_worker_locked():
+    """Start the daemon slow-lane worker on first admission (registry lock
+    held); one worker thread serves the whole process."""
+    global _TASKS_WORKER
+    if _TASKS_WORKER is not None and _TASKS_WORKER.is_alive():
+        return _TASKS_WORKER
+    _TASKS_WORKER = threading.Thread(
+        target=_tasks_worker, name="rocqwash-tasks-worker", daemon=True
+    )
+    _TASKS_WORKER.start()
+    atexit.register(_tasks_shutdown)
+    return _TASKS_WORKER
+
+
+def _tasks_spawn(argv, home):
+    """Spawn one lane child: cwd = the repository root, PYTHONUTF8=1
+    forced into the child environment, stdin = DEVNULL, captured pipes,
+    and on POSIX the child leads its own process group (start_new_session)
+    so the tree kill reaches every descendant."""
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    kwargs = {}
+    if os.name != "nt":
+        kwargs["start_new_session"] = True
+    return subprocess.Popen(
+        argv,
+        cwd=home,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+        **kwargs
+    )
+
+
+def _tasks_kill_tree(pid):
+    """Kill one whole child process tree: Windows taskkill /T /F on the
+    pid, POSIX killpg SIGKILL on the child's own process group.  An
+    already-dead target is success, never an error."""
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=15,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except (OSError, ProcessLookupError, PermissionError):
+            pass
+
+
+def _tasks_timeout_s():
+    """The per-child deadline (M-U7): ROCWASH_MCP_TASKS_TIMEOUT when it
+    parses to a positive integer, else the 1800 s default."""
+    raw = os.environ.get(TASKS_TIMEOUT_ENV, "")
+    if not raw:
+        return TASKS_DEFAULT_TIMEOUT_S
+    try:
+        value = int(raw)
+    except ValueError:
+        _log("invalid {0}={1!r}; using default {2}s".format(
+            TASKS_TIMEOUT_ENV, raw, TASKS_DEFAULT_TIMEOUT_S))
+        return TASKS_DEFAULT_TIMEOUT_S
+    return value if value > 0 else TASKS_DEFAULT_TIMEOUT_S
+
+
+def _tasks_tail(text):
+    """The stdout tail bound into the result face: at most the last
+    TASKS_STDOUT_TAIL_CHARS characters of child stdout."""
+    if not text:
+        return ""
+    return text[-TASKS_STDOUT_TAIL_CHARS:]
+
+
+def _tasks_verdict(status, rc):
+    """The verdict law (M-U6): PASS only for a done task with rc 0; every
+    failed finish (non-zero rc, spawn failure, the timeout tree kill) is
+    FAIL -- never a false PASS; the never-started and cancelled states
+    are NOT-RUN.  NOT-RUN and failed never mix."""
+    if status == "done" and rc == 0:
+        return "PASS"
+    if status in ("cancelled", "not-run"):
+        return "NOT-RUN"
+    return "FAIL"
+
+
+def _tasks_finalize(record, rc, status, reason, out, err):
+    """Finalize one task from the worker side: fill whatever the cancel /
+    shutdown paths left unset (status, rc, reason, ended_at), write the
+    artifact log once (child stdout, then the stderr section, then the
+    server note), take its md5 over the exact written bytes, and store
+    the stdout tail.  A never-started (not-run) task binds no artifact.
+    Idempotent; the registry lock is held for the whole body."""
+    with _TASKS_COND:
+        if record["status"] in ("queued", "running"):
+            record["status"] = status
+        if record["status"] == "cancelled":
+            # The OS return code of a tree kill is the killer's artifact,
+            # not the child's verdict: a cancelled task carries rc null.
+            rc = None
+        if record["rc"] is None and rc is not None:
+            record["rc"] = rc
+        if record["reason"] is None and reason is not None:
+            record["reason"] = reason
+        if record["ended_at"] is None:
+            record["ended_at"] = time.monotonic()
+        if record["status"] != "not-run" and record["artifact_path"] is None:
+            body = out if out else "(no stdout)\n"
+            if err:
+                body += "--- stderr ---\n" + err
+            if record["reason"]:
+                body += "--- server note ---\n" + record["reason"] + "\n"
+            data = body.encode("utf-8")
+            os.makedirs(TASKS_ARTIFACT_DIR, exist_ok=True)
+            artifact_path = os.path.join(TASKS_ARTIFACT_DIR, record["taskId"] + ".log")
+            with open(artifact_path, "wb") as handle:
+                handle.write(data)
+            record["artifact_path"] = artifact_path
+            record["md5"] = hashlib.md5(data).hexdigest()
+            record["stdout_tail"] = _tasks_tail(out)
+
+
+def _tasks_public(task_id):
+    """The closed public projection of one task record (no argv, no raw
+    buffers, no live process handles), read under the registry lock.
+    None when the id is unknown to this server process."""
+    with _TASKS_LOCK:
+        record = _TASKS.get(task_id)
+        if record is None:
+            return None
+        now = time.monotonic()
+        started = record["started_at"]
+        ended = record["ended_at"]
+        elapsed = (ended if ended is not None else now) - (
+            started if started is not None else record["created_at"]
+        )
+        return {
+            "taskId": task_id,
+            "lane": record["lane"],
+            "status": record["status"],
+            "elapsed": round(elapsed, 3),
+            "rc": record["rc"],
+            "artifactPath": record["artifact_path"],
+            "md5": record["md5"],
+            "stdoutTail": record["stdout_tail"],
+            "reason": record["reason"],
+        }
+
+
+def _tasks_worker():
+    """The daemon slow-lane worker: pop one queued task, spawn its child,
+    drain the child pipes while it runs, watch the deadline, and
+    finalize the record.  Exits when the shutdown flag is set."""
+    while True:
+        with _TASKS_COND:
+            task_id = None
+            while task_id is None:
+                if _TASKS_SHUTDOWN:
+                    return
+                while _TASKS_QUEUE:
+                    candidate = _TASKS_QUEUE.popleft()
+                    record = _TASKS.get(candidate)
+                    if record is not None and record["status"] == "queued":
+                        task_id = candidate
+                        break
+                if task_id is None:
+                    _TASKS_COND.wait(timeout=0.5)
+            record = _TASKS[task_id]
+            record["status"] = "running"
+            record["started_at"] = time.monotonic()
+            argv = list(record["argv"])
+        home = os.environ.get(HOME_ENV, os.getcwd())
+        proc = None
+        spawn_error = None
+        try:
+            proc = _tasks_spawn(argv, home)
+        except OSError as exc:
+            spawn_error = str(exc)
+        if proc is None:
+            _tasks_finalize(
+                record, None, "failed",
+                "spawn failed: {0}".format(spawn_error), "", "",
+            )
+            continue
+        with _TASKS_LOCK:
+            record["proc"] = proc
+            killed_early = record["status"] == "cancelled"
+        if killed_early:
+            # Cancelled between the running flip and the spawn: kill the
+            # fresh child at once and let the finalize face land the
+            # cancelled state.
+            _tasks_kill_tree(proc.pid)
+        sink_out = []
+        sink_err = []
+
+        def _drain(handle, sink):
+            """One pipe drainer: read the child stream to EOF so the pipe
+            never fills and blocks the child."""
+            try:
+                sink.append(handle.read().decode("utf-8", "replace"))
+            except (OSError, ValueError):
+                sink.append("")
+
+        drain_out = threading.Thread(target=_drain, args=(proc.stdout, sink_out), daemon=True)
+        drain_err = threading.Thread(target=_drain, args=(proc.stderr, sink_err), daemon=True)
+        drain_out.start()
+        drain_err.start()
+        timeout_s = _tasks_timeout_s()
+        deadline = time.monotonic() + timeout_s
+        rc = None
+        timed_out = False
+        while True:
+            try:
+                rc = proc.wait(timeout=0.2)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if time.monotonic() >= deadline:
+                timed_out = True
+                _tasks_kill_tree(proc.pid)
+                try:
+                    rc = proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    rc = proc.wait(timeout=15)
+                break
+        for drain in (drain_out, drain_err):
+            drain.join(timeout=15)
+        out = sink_out[0] if sink_out else ""
+        err = sink_err[0] if sink_err else ""
+        if timed_out:
+            _tasks_finalize(
+                record, None, "failed",
+                "timeout after {0}s: process tree killed".format(timeout_s),
+                out, err,
+            )
+        else:
+            _tasks_finalize(
+                record, rc,
+                "cancelled" if record["status"] == "cancelled" else ("done" if rc == 0 else "failed"),
+                None, out, err,
+            )
+
+
+def _tasks_shutdown():
+    """Kill every running lane child and drain the queue (queued tasks
+    become the honest not-run state); idempotent, safe from any thread.
+    The stdio loop calls it at stdin EOF and atexit carries the same
+    face for the HTTP transport and abnormal exits."""
+    kill_pids = []
+    with _TASKS_COND:
+        _TASKS_SHUTDOWN = True
+        for record in _TASKS.values():
+            if record["status"] == "queued":
+                record["status"] = "not-run"
+                record["reason"] = "not-run: server shutdown before the lane child started"
+                record["ended_at"] = time.monotonic()
+            elif record["status"] == "running":
+                proc = record.get("proc")
+                if proc is not None and proc.poll() is None:
+                    kill_pids.append(proc.pid)
+                    record["status"] = "cancelled"
+                    record["reason"] = "cancelled: server shutdown killed the process tree"
+                    record["ended_at"] = time.monotonic()
+        _TASKS_QUEUE.clear()
+        _TASKS_COND.notify_all()
+    for pid in kill_pids:
+        _tasks_kill_tree(pid)
+
+
+def _face_tasks_create(msg_id, arguments):
+    """tasks_create: validate the lane, admit under the bounded queue,
+    return the taskId immediately; the worker spawns the lane child in
+    the background."""
+    lane = arguments["lane"]
+    tool = arguments.get("tool")
+    args = arguments.get("args", [])
+    if lane not in _TASKS_LANES:
+        raise InvalidParams(
+            "TASK-LANE-UNKNOWN: lane '{0}' is not one of: {1}".format(
+                lane, ", ".join(_TASKS_LANES)
+            )
+        )
+    if lane == "generic":
+        if not tool:
+            raise InvalidParams(
+                "TASK-TOOL-UNKNOWN: the generic lane requires the registered "
+                "tool name argument"
+            )
+        spec = TOOLS_BY_NAME.get(tool)
+        if spec is None or spec.get("kind") != "cli":
+            raise InvalidParams(
+                "TASK-TOOL-UNKNOWN: '{0}' is not a registered tools/ CLI face "
+                "of this server".format(tool)
+            )
+        if spec.get("net_gated") and os.environ.get(ALLOW_NET_ENV) != "1":
+            raise InvalidParams(
+                "TASK-NET-GATED: '{0}' is a default-deny network face; the "
+                "generic lane refuses it unless {1}=1 is set (the same "
+                "security face as the sync call)".format(tool, ALLOW_NET_ENV)
+            )
+        args_tail = _tasks_check_args(lane, _tasks_registered_flags(tool), args)
+    elif lane == "vacgen_batch":
+        if tool:
+            raise InvalidParams(
+                "TASK-TOOL-CONFLICT: the vacgen_batch lane pins its own CLI; "
+                "no tool argument"
+            )
+        args_tail = _tasks_check_args(lane, _tasks_vacgen_batch_flags(), args)
+    else:
+        if tool:
+            raise InvalidParams(
+                "TASK-TOOL-CONFLICT: lane '{0}' pins its own command; no tool "
+                "argument".format(lane)
+            )
+        if args:
+            raise InvalidParams(
+                "TASK-ARGS-CONFLICT: lane '{0}' takes no args argument".format(lane)
+            )
+        args_tail = []
+    home = os.environ.get(HOME_ENV, "")
+    argv = _tasks_lane_argv(lane, home, tool, args_tail)
+    global _TASKS_COUNTER
+    with _TASKS_COND:
+        _tasks_admit_locked(lane)
+        _TASKS_COUNTER += 1
+        task_id = "tsk_{0:04d}".format(_TASKS_COUNTER)
+        record = {
+            "taskId": task_id,
+            "lane": lane,
+            "argv": argv,
+            "status": "queued",
+            "created_at": time.monotonic(),
+            "started_at": None,
+            "ended_at": None,
+            "rc": None,
+            "reason": None,
+            "artifact_path": None,
+            "md5": None,
+            "stdout_tail": "",
+            "proc": None,
+        }
+        _TASKS[task_id] = record
+        _TASKS_QUEUE.append(task_id)
+        _tasks_ensure_worker_locked()
+        _TASKS_COND.notify_all()
+    body = {"taskId": task_id, "lane": lane, "status": "queued"}
+    return _tool_result(msg_id, json.dumps(body, sort_keys=True), False)
+
+
+def _face_tasks_status(msg_id, arguments):
+    """tasks_status: the poll face -- one JSON line with the status, the
+    elapsed seconds, the rc (null until a real child exit is known) and
+    the bound artifact path (M-U6: not-run and failed never mix)."""
+    snap = _tasks_public(arguments["taskId"])
+    if snap is None:
+        raise InvalidParams(
+            "TASK-UNKNOWN-ID: no task '{0}' is registered in this server "
+            "process".format(arguments["taskId"])
+        )
+    body = {
+        key: snap[key]
+        for key in ("taskId", "lane", "status", "elapsed", "rc", "artifactPath", "reason")
+    }
+    return _tool_result(msg_id, json.dumps(body, sort_keys=True), False)
+
+
+def _face_tasks_cancel(msg_id, arguments):
+    """tasks_cancel: flip the record first (cancelled / not-run under the
+    registry lock), then kill the whole process tree; the worker observes
+    the dead child and finalizes."""
+    task_id = arguments["taskId"]
+    was_running = False
+    pid = None
+    with _TASKS_COND:
+        record = _TASKS.get(task_id)
+        if record is None:
+            raise InvalidParams(
+                "TASK-UNKNOWN-ID: no task '{0}' is registered in this server "
+                "process".format(task_id)
+            )
+        status = record["status"]
+        if status in TASKS_TERMINAL_STATES:
+            raise InvalidParams(
+                "TASK-NOT-CANCELLABLE: task '{0}' is already terminal ({1})".format(
+                    task_id, status
+                )
+            )
+        if status == "queued":
+            record["status"] = "not-run"
+            record["reason"] = "not-run: cancelled while queued; the lane child never started"
+            record["ended_at"] = time.monotonic()
+            _TASKS_COND.notify_all()
+        else:
+            was_running = True
+            record["status"] = "cancelled"
+            record["reason"] = "cancelled: process tree killed by tasks_cancel"
+            proc = record.get("proc")
+            pid = proc.pid if proc is not None and proc.poll() is None else None
+    if was_running and pid is not None:
+        _tasks_kill_tree(pid)
+    snap = _tasks_public(task_id)
+    body = {key: snap[key] for key in ("taskId", "lane", "status", "reason")}
+    return _tool_result(msg_id, json.dumps(body, sort_keys=True), False)
+
+
+def _face_tasks_result(msg_id, arguments):
+    """tasks_result: the terminal-verdict face -- rc, verdict (M-U6 law:
+    PASS only for done with rc 0), artifact path, md5 and the <=2KB
+    stdout tail; a queued or running task is the typed
+    TASK-NOT-TERMINAL refusal."""
+    task_id = arguments["taskId"]
+    snap = _tasks_public(task_id)
+    if snap is None:
+        raise InvalidParams(
+            "TASK-UNKNOWN-ID: no task '{0}' is registered in this server "
+            "process".format(task_id)
+        )
+    if snap["status"] in ("queued", "running"):
+        raise InvalidParams(
+            "TASK-NOT-TERMINAL: task '{0}' is still {1}; tasks_result answers "
+            "terminal states only".format(task_id, snap["status"])
+        )
+    body = {
+        "taskId": task_id,
+        "lane": snap["lane"],
+        "status": snap["status"],
+        "rc": snap["rc"],
+        "verdict": _tasks_verdict(snap["status"], snap["rc"]),
+        "artifactPath": snap["artifactPath"],
+        "md5": snap["md5"],
+        "stdoutTail": snap["stdoutTail"],
+        "reason": snap["reason"],
+    }
+    return _tool_result(msg_id, json.dumps(body, sort_keys=True), False)
 
 
 TOOL_SPECS = [
@@ -3024,6 +3669,165 @@ TOOL_SPECS = [
             "network, zero writes, ungated."
         ),
     },
+    {
+        "name": "tasks_create",
+        "kind": "task",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("lane", "tool", "args"),
+        "dash_exempt_arrays": ("args",),
+        "handler": _face_tasks_create,
+        "schema": _object_schema(
+            {
+                "lane": {
+                    "type": "string",
+                    "enum": list(_TASKS_LANES),
+                    "description": (
+                        "the named slow lane (M-U5): ratchet_measure = "
+                        "tools/capability_ratchet.py --measure, meta_selftests = "
+                        "tests/test_tool_selftests.py, run_tests = tests/run_tests.sh, "
+                        "vacgen_batch = tools/vacgen.py with the caller --in/--out "
+                        "family, generic = one registered tools/ CLI face of this "
+                        "server; the four named lanes are the recommended route for "
+                        "all long-running lane work"
+                    ),
+                },
+                "tool": {
+                    "type": "string",
+                    "description": (
+                        "generic lane only: the registered MCP face name whose "
+                        "underlying CLI lives under tools/ (any other value is the "
+                        "typed TASK-TOOL-UNKNOWN refusal); forbidden on the named "
+                        "lanes (TASK-TOOL-CONFLICT)"
+                    ),
+                },
+                "args": {
+                    "type": "array",
+                    "description": (
+                        "generic and vacgen_batch lanes only: the argv tail after the "
+                        "CLI path; every flag item must already be exposed on the "
+                        "tool's registered MCP faces (TASK-ARGS-FLAG otherwise), "
+                        "empty items refused (TASK-ARGS-EMPTY); forbidden on the "
+                        "ratchet_measure/meta_selftests/run_tests lanes "
+                        "(TASK-ARGS-CONFLICT)"
+                    ),
+                },
+            },
+            required=("lane",),
+        ),
+        "description": (
+            "Admit one async slow-lane task and return its taskId immediately "
+            "(in-server face, spec kind task): the lane is validated against the "
+            "frozen lane table, admitted under the bounded queue (cap 4 "
+            "unfinished; overflow is the typed TASK-QUEUE-FULL refusal, never a "
+            "silent drop) and debounced per lane (a second admission of a lane "
+            "with an unfinished task is the typed TASK-LANE-BUSY refusal), then "
+            "the lane child is spawned in the background (cwd = the repository "
+            "root, PYTHONUTF8=1 forced, captured pipes) and the result text is "
+            "one JSON line {taskId, lane, status:\"queued\"} -- the tsk_ serial "
+            "returned at admission time; tasks_status is the truth for "
+            "everything after.  Routing (M-U5): the four named lanes "
+            "(ratchet_measure / meta_selftests / run_tests / vacgen_batch) are "
+            "the recommended route for all long-running lane work.  The generic "
+            "lane whitelist is the registered tool names only (TASK-TOOL-UNKNOWN "
+            "otherwise), its flags must "
+            "already be exposed on the tool's own registered MCP faces so no "
+            "withheld write face can be formed, and a net-gated face is refused "
+            "without the opt-in (TASK-NET-GATED, default deny preserved).  "
+            "Typed guard refusals ride -32602 (M-U7: one threading.Lock "
+            "registry, bounded queue, duplicate-lane debounce)."
+        ),
+    },
+    {
+        "name": "tasks_status",
+        "kind": "task",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("taskId",),
+        "handler": _face_tasks_status,
+        "schema": _object_schema(
+            {
+                "taskId": {
+                    "type": "string",
+                    "description": "the tsk_ serial returned by tasks_create",
+                },
+            },
+            required=("taskId",),
+        ),
+        "description": (
+            "Report one async task by id (in-server face, spec kind task): one "
+            "JSON line {taskId, lane, status, elapsed, rc, artifactPath, reason}. "
+            "status is queued / running / done / failed / cancelled / not-run: "
+            "a task cancelled while still queued is the honest not-run state and "
+            "never failed (M-U6: NOT-RUN and failed never mix), a deadline kill "
+            "is failed with the reason naming timeout (M-U7), elapsed is seconds "
+            "(creation to the terminal time for terminal tasks, creation to now "
+            "otherwise), rc stays null until a real child exit is known, and "
+            "artifactPath is the bound artifact log path (null for a "
+            "never-started task).  Unknown id = the typed TASK-UNKNOWN-ID "
+            "refusal (-32602)."
+        ),
+    },
+    {
+        "name": "tasks_cancel",
+        "kind": "task",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("taskId",),
+        "handler": _face_tasks_cancel,
+        "schema": _object_schema(
+            {
+                "taskId": {
+                    "type": "string",
+                    "description": "the tsk_ serial returned by tasks_create",
+                },
+            },
+            required=("taskId",),
+        ),
+        "description": (
+            "Cancel one async task and kill its whole process tree (in-server "
+            "face, spec kind task): the record flips first under the registry "
+            "lock (a running task lands cancelled, a still-queued task lands "
+            "not-run because the lane child never started), then the tree dies "
+            "by Windows taskkill /T /F on the child pid or POSIX killpg SIGKILL "
+            "on the child's own process group.  Unknown id = the typed "
+            "TASK-UNKNOWN-ID refusal; an already-terminal task refuses the "
+            "typed TASK-NOT-CANCELLABLE error (-32602, no silent pretend)."
+        ),
+    },
+    {
+        "name": "tasks_result",
+        "kind": "task",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("taskId",),
+        "handler": _face_tasks_result,
+        "schema": _object_schema(
+            {
+                "taskId": {
+                    "type": "string",
+                    "description": "the tsk_ serial returned by tasks_create",
+                },
+            },
+            required=("taskId",),
+        ),
+        "description": (
+            "Answer one terminal async task (in-server face, spec kind task): "
+            "one JSON line {taskId, lane, status, rc, verdict, artifactPath, "
+            "md5, stdoutTail, reason}.  The verdict law (M-U6) is compliant: rc "
+            "0 on a done task = PASS, every failed finish (non-zero rc, spawn "
+            "failure, the timeout tree kill) = FAIL -- never a false PASS -- and "
+            "the never-started / cancelled states = NOT-RUN; md5 is the bound "
+            "artifact log digest taken at finalize over the exact written bytes "
+            "and stdoutTail is the last 2KB of child stdout.  A queued or "
+            "running task is the typed TASK-NOT-TERMINAL refusal; unknown id the "
+            "typed TASK-UNKNOWN-ID refusal (-32602)."
+        ),
+    },
 ]
 
 TOOLS_BY_NAME = {spec["name"]: spec for spec in TOOL_SPECS}
@@ -3089,6 +3893,12 @@ def _timeout_s():
 def _validate_arguments(spec, arguments):
     if not isinstance(arguments, dict):
         raise InvalidParams("Invalid params: arguments must be an object")
+    # The task-kind faces declare their args array dash-exempt: the argv
+    # tail they carry is a flag family by design, and the lane law in the
+    # handler (TASK-ARGS-FLAG, only flags already exposed on the tool's
+    # registered MCP faces) owns the flag whitelist instead.  Every other
+    # array argument keeps the standing no-leading-dash law.
+    dash_exempt = set(spec.get("dash_exempt_arrays", ()))
     properties = spec["schema"]["properties"]
     for key, value in arguments.items():
         if key not in properties:
@@ -3102,7 +3912,9 @@ def _validate_arguments(spec, arguments):
             raise InvalidParams(
                 "Invalid params: argument '{0}' must not start with '-'".format(key)
             )
-        if expected == "array" and any(item.startswith("-") for item in value):
+        if expected == "array" and key not in dash_exempt and any(
+            item.startswith("-") for item in value
+        ):
             raise InvalidParams(
                 "Invalid params: array argument '{0}' must not contain "
                 "items starting with '-'".format(key)
@@ -3352,6 +4164,14 @@ def _handle_tools_call(msg_id, params):
             return spec["handler"](msg_id, arguments)
         except SensitiveContentError as exc:
             return _tool_result(msg_id, _scan_refusal_text(exc.hits), True)
+    if spec["kind"] == "task":
+        # In-server async face (the M-U task layer): the call itself never
+        # spawns or waits on a lane child (tasks_create admits and returns
+        # at once; the daemon worker owns the child); the shared argument
+        # guard above already enforced the closed schema, and the handler
+        # applies the lane law -- its typed refusals raise InvalidParams,
+        # which the dispatcher turns into the -32602 wire envelope.
+        return spec["handler"](msg_id, arguments)
     if spec["kind"] == "file":
         path = os.path.join(home, spec["path"])
         if not os.path.isfile(path):
@@ -3452,7 +4272,10 @@ def _selftest():
     shape) with no socket; V5b judges the HTTP token gate offline on
     fabricated header dicts (no socket, the env token configured and
     restored in-block); V6, the socket smoke, runs only under
-    ROCQWASH_MCP_HTTP_SMOKE=1 against one ephemeral loopback server.
+    ROCWASH_MCP_HTTP_SMOKE=1 against one ephemeral loopback server.
+    V9, the task-registry vectors of the M-U async-task increment, runs
+    offline and in process (admission law, verdict law, tail bound, lane
+    enum pin) with no lane child ever spawned.
     Zero stdin read, zero writes, and zero sockets in the default face.
     The roster count is a
     frozen vector (the M2 roster: 25 standing specs, six M1 additions,
@@ -3465,7 +4288,9 @@ def _selftest():
     capability_ratchet, plus the repo-sync registration increment of
     one: repo_sync_status, plus the skills/experience/memory builtin
     read-face registration increment of six: skills_list, skills_get,
-    exp_list, exp_get, memory_list, memory_get), the
+    exp_list, exp_get, memory_list, memory_get, plus the M-U async-task
+    registration increment of four: tasks_create, tasks_status,
+    tasks_cancel, tasks_result), the
     same freeze discipline as EXPECTED_TOOLS in tests/t_mcp_face.py; a
     roster change re-freezes both.
     """
@@ -3580,7 +4405,10 @@ def _selftest():
     # flag table against its schema.)
     for spec in TOOL_SPECS:
         name = spec["name"]
-        if spec.get("kind") == "builtin":
+        if spec.get("kind") in ("builtin", "task"):
+            # Handler faces (the builtin read faces and the M-U task
+            # faces) declare no argv mapping; their params tuple is the
+            # wire face and is pinned the same way.
             params_keys = sorted(spec.get("params", ()))
             schema_keys = sorted(spec["schema"]["properties"])
             check(
@@ -3879,6 +4707,107 @@ def _selftest():
     else:
         check("V8 scan clean pass-through", True)
 
+    # V9 tasks-registry vectors (offline, in process, no spawn): the lane
+    # admission law (unknown lane token, duplicate unfinished lane,
+    # bounded queue cap), the verdict law (PASS only for done with rc 0;
+    # a failed finish is FAIL; never-started and cancelled are NOT-RUN),
+    # the stdout tail bound, and the lane-enum pin between the frozen
+    # lane table and the tasks_create schema.  Dummy records prime the
+    # real registry under its own lock and are removed again before the
+    # block ends (the selftest never starts the worker).
+    with _TASKS_COND:
+        global _TASKS_COUNTER
+        saved_tasks = dict(_TASKS)
+        saved_queue = list(_TASKS_QUEUE)
+        saved_counter = _TASKS_COUNTER
+        try:
+            _TASKS.clear()
+            _TASKS_QUEUE.clear()
+            for lane in ("ratchet_measure", "meta_selftests", "run_tests", "vacgen_batch"):
+                _TASKS["tsk_v9_{0}".format(lane)] = {
+                    "taskId": "tsk_v9_{0}".format(lane),
+                    "lane": lane,
+                    "argv": [],
+                    "status": "running",
+                    "created_at": time.monotonic(),
+                    "started_at": time.monotonic(),
+                    "ended_at": None,
+                    "rc": None,
+                    "reason": None,
+                    "artifact_path": None,
+                    "md5": None,
+                    "stdout_tail": "",
+                    "proc": None,
+                }
+            try:
+                _tasks_admit_locked("generic")
+            except InvalidParams as exc:
+                check(
+                    "V9 admission queue cap",
+                    "TASK-QUEUE-FULL" in str(exc),
+                    "the cap refusal did not carry the typed token: {0}".format(exc),
+                )
+            else:
+                check("V9 admission queue cap", False, "a full queue admitted a task")
+            _TASKS["tsk_v9_generic"] = dict(_TASKS["tsk_v9_ratchet_measure"],
+                                            taskId="tsk_v9_generic", lane="generic")
+            try:
+                _tasks_admit_locked("generic")
+            except InvalidParams as exc:
+                check(
+                    "V9 admission duplicate lane",
+                    "TASK-LANE-BUSY" in str(exc),
+                    "the duplicate-lane refusal did not carry the typed token: {0}".format(exc),
+                )
+            else:
+                check("V9 admission duplicate lane", False, "a busy lane admitted a task")
+        finally:
+            _TASKS.clear()
+            _TASKS.update(saved_tasks)
+            _TASKS_QUEUE.clear()
+            _TASKS_QUEUE.extend(saved_queue)
+            _TASKS_COUNTER = saved_counter
+    try:
+        _tasks_lane_argv("no_such_lane", ".", None, [])
+    except InvalidParams as exc:
+        check(
+            "V9 lane argv unknown lane",
+            "TASK-LANE-UNKNOWN" in str(exc),
+            "the argv builder did not carry the typed token: {0}".format(exc),
+        )
+    else:
+        check("V9 lane argv unknown lane", False, "an unknown lane built an argv")
+    create_spec = TOOLS_BY_NAME["tasks_create"]
+    check(
+        "V9 lane enum pinned",
+        create_spec["schema"]["properties"]["lane"]["enum"] == list(_TASKS_LANES),
+        "the tasks_create lane enum drifted from the frozen lane table",
+    )
+    verdict_vectors = (
+        (("done", 0), "PASS"),
+        (("done", 1), "FAIL"),
+        (("failed", 1), "FAIL"),
+        (("failed", None), "FAIL"),
+        (("cancelled", None), "NOT-RUN"),
+        (("not-run", None), "NOT-RUN"),
+        (("running", None), "FAIL"),
+    )
+    for (status, rc), expected in verdict_vectors:
+        check(
+            "V9 verdict {0}/{1!r}".format(status, rc),
+            _tasks_verdict(status, rc) == expected,
+            "verdict law drift: {0}/{1!r} -> {2}".format(
+                status, rc, _tasks_verdict(status, rc)),
+        )
+    long_text = "x" * (TASKS_STDOUT_TAIL_CHARS + 50)
+    check(
+        "V9 stdout tail bound",
+        len(_tasks_tail(long_text)) == TASKS_STDOUT_TAIL_CHARS
+        and _tasks_tail(long_text) == long_text[-TASKS_STDOUT_TAIL_CHARS:]
+        and _tasks_tail("") == "",
+        "the stdout tail face drifted from the 2KB bound",
+    )
+
     if failures:
         for line in failures:
             sys.stderr.write("MCP-SERVER-SELFTEST FAIL {0}\n".format(line))
@@ -3913,6 +4842,10 @@ def _serve():
         response = _dispatch_message(message)
         if response is not None:
             _emit(response)
+    # Stdin EOF: drain the task registry before the process exits (kill
+    # any running lane child tree, queue any queued task to not-run) so
+    # no lane child outlives the server that admitted it.
+    _tasks_shutdown()
     return 0
 
 

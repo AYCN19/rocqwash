@@ -321,7 +321,7 @@ tree, repairs its own failing cases, and verifies its own verifiers.
 - **Methodology canon**: [docs/recursive-evolution-whitepaper-v1.0-20261121.md](docs/recursive-evolution-whitepaper-v1.0-20261121.md) — the seven laws, the seven pillars, and the section 7 live walk-through of the November 19–21, 2026 chain.
 - **CI failing-case classification**: [docs/ci-triage-table.json](docs/ci-triage-table.json) v1.5 — the 19-class table (R1–R19) behind the recursive-era CI whitepaper badge above.
 - **Per-tool contract surface**: [docs/CAPABILITY-INDEX.md](docs/CAPABILITY-INDEX.md) — one entry per tool, seven fields each (path, one-line purpose, invocation form, copyable example, imports, network face, SKIP face).
-- **MCP stdio server**: `tools/mcp_server.py` — newline-delimited JSON-RPC 2.0 over stdio, three methods, a 64-capability roster (frozen `SELFTEST_ROSTER_COUNT`; machine-checked by `tests/t_mcp_face.py` `EXPECTED_TOOLS = 64`); protocol and security face in [docs/mcp.md](docs/mcp.md).
+- **MCP stdio server**: `tools/mcp_server.py` — newline-delimited JSON-RPC 2.0 over stdio, three methods, a 68-capability roster (frozen `SELFTEST_ROSTER_COUNT`; machine-checked by `tests/t_mcp_face.py` `EXPECTED_TOOLS = 68`); protocol and security face in [docs/mcp.md](docs/mcp.md).
 
 ## Quick Start
 
@@ -413,9 +413,7 @@ bash tools/cpu_guard.sh -Reg /tmp/my_reg -Front 0 -Mid 1 -- rocq c -native-compi
 
 An agent session (or any scripted consumer) does not need the tour above.
 Three copy-ready paths, each executed end to end before this section
-landed. The session-calling contract for such a session — acquisition
-paths, tool-face groups, execution laws, and the living roster self-check
-vector — is `docs/agent-contract.md`:
+landed:
 
 **0. The two-command path (single-file bootstrap).** Fetch the
 bootstrap file and let it run the clone, the wiring output, and the
@@ -471,10 +469,8 @@ posture) is `docs/mcp.md`; the capability roster is
 process: the registry and the schema table load once at startup.
 
 **2. Pull one tool without cloning (detached form).** A tool with zero
-sibling imports runs from one downloaded file; the census summary
-tables mark exactly these tools in their `Detached-safe` column
-(re-derived by `.github/scripts/detached_safe_derive.py`), and the
-repository sync offset reader is one such tool:
+sibling imports runs from one downloaded file; the repository sync
+offset reader is one such tool:
 
 ```bash
 curl -L https://raw.githubusercontent.com/hy7pc8gfmf-dotcom/rocqwash/main/tools/repo_sync_status.py -o repo_sync_status.py
