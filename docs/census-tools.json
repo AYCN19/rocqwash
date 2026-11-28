@@ -1,9 +1,9 @@
 {
  "meta": {
-  "generated_at_utc": "2026-11-28T17:47:18Z",
+  "generated_at_utc": "2026-11-28T18:58:47Z",
   "method": "python -I AST word-face parse; no listed tool executed; stdlib only",
   "tools_dir": "D:/ComplexAnalysis/rocqwash/tools",
-  "git_head_recorded": "3f5baf0b910e0d518fab1a52c8a2019bffbc3661",
+  "git_head_recorded": "3f5baf0 (origin/main==local main, 0 ahead/0 behind, verified via git fetch+rev-list during this ask; new main tip NOT taken — #175 unmerged, per iron rule stop-work)",
   "py_files_censused": 83,
   "non_py_files_present": [
    "__pycache__",
@@ -7428,9 +7428,9 @@
   },
   {
    "name": "mcp_server.py",
-   "bytes": 270641,
-   "sha256": "c50c024d6ed59a4079bb3c727722553f982a9e6a0d517a360e114502a2728985",
-   "lines": 5482,
+   "bytes": 291235,
+   "sha256": "a62682d5ea0c5ad70597b48f8c343cc2e0dd8b6cc4771f087486f8f68527877b",
+   "lines": 5941,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -7549,7 +7549,7 @@
     "markers": [
      {
       "kind": "env_rocwash",
-      "count": 25,
+      "count": 28,
       "samples": [
        "ROCWASH_COQCHK",
        "ROCWASH_HOME",
@@ -7568,7 +7568,7 @@
      },
      {
       "kind": "coq_rocq",
-      "count": 13,
+      "count": 15,
       "samples": [
        "",
        "chk"
