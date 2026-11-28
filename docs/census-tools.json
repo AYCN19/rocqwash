@@ -1,9 +1,9 @@
 {
  "meta": {
-  "generated_at_utc": "2026-11-27T22:04:41Z",
+  "generated_at_utc": "2026-11-28T15:48:32Z",
   "method": "python -I AST word-face parse; no listed tool executed; stdlib only",
   "tools_dir": "tools",
-  "git_head_recorded": "b822bb36f00768f051edbd57caeebf35bc98c64c",
+  "git_head_recorded": "0cbddf7bbe7f617eeecaa1c6a4dc4fbcd22c9a28（align exit 0·live_tip=fed=remote=tip·materialized=[]；对齐前 HEAD=45e197a13839f1b078c53f292bc44d0cdfab2ba1；勘形实测 git rev-parse HEAD==ls-remote origin main==此值）",
   "py_files_censused": 83,
   "non_py_files_present": [
    "__pycache__",
@@ -13,6 +13,7 @@
    "cpu_guard.sh",
    "cw_sentinel.py.zh.md",
    "mcp_server.py.zh.md",
+   "mutants-v1.json",
    "net_probe.py.zh.md",
    "netname_normalize.py.zh.md",
    "registry_union.py.zh.md",
@@ -26,52 +27,14 @@
    "vacgen_env_note.md.zh.md"
   ],
   "summary": {
-   "with_argparse": 68,
+   "with_argparse": 81,
    "with_subcommands": 2,
-   "zero_network": 56,
-   "needs_special_environment": 37,
-   "invocation_reconstructed": 68,
+   "zero_network": 67,
+   "needs_special_environment": 45,
+   "invocation_reconstructed": 81,
    "invocation_usage_string": 0,
    "invocation_not_reconstructed": 2,
    "syntax_errors": 0
-  },
-  "rescan_generation": {
-   "added_this_generation": [],
-   "generator": "tools/census_rescan.py v1",
-   "method_note": "rows above the generation split keep their original generator's semantics; rows added by the generation follow census_rescan.py's documented v1 rules",
-   "history": [
-    {
-     "added_this_generation": [
-      "anchor_guard.py",
-      "attest_join.py",
-      "census_rescan.py",
-      "coqtop_batch.py",
-      "count_guard.py",
-      "independence_screener.py",
-      "lean_parity_crosswalk.py",
-      "mutant_manifest.py",
-      "pipeline_lite.py",
-      "qed_cost_lint.py",
-      "require_rewire.py"
-     ],
-     "generator": "tools/census_rescan.py v1",
-     "method_note": "rows above the generation split keep their original generator's semantics; rows added by the generation follow census_rescan.py's documented v1 rules"
-    },
-    {
-     "added_this_generation": [
-      "capability_ratchet.py"
-     ],
-     "generator": "tools/census_rescan.py v1",
-     "method_note": "rows above the generation split keep their original generator's semantics; rows added by the generation follow census_rescan.py's documented v1 rules"
-    },
-    {
-     "added_this_generation": [
-      "repo_sync_status.py"
-     ],
-     "generator": "tools/census_rescan.py v1",
-     "method_note": "rows above the generation split keep their original generator's semantics; rows added by the generation follow census_rescan.py's documented v1 rules"
-    }
-   ]
   }
  },
  "files": [
@@ -151,8 +114,8 @@
   },
   {
    "name": "_gen_fin_mac.py",
-   "bytes": 9761,
-   "sha256": "e0cc3f95767c5f944b36059191c4e3f14192b64e99b764baece938c95503a0d4",
+   "bytes": 9774,
+   "sha256": "1eff2bff3fb76db7abb55ab447c9237f9c98cbe9352d722fa1880ce726da9dd2",
    "lines": 166,
    "underscore_prefix": true,
    "has_main_guard": true,
@@ -355,8 +318,8 @@
   },
   {
    "name": "ai_flavor.py",
-   "bytes": 20687,
-   "sha256": "39928616d8b6ed2289da9c79edd1516bfa2c41b0f52731dae6b78a09d8b7620f",
+   "bytes": 20696,
+   "sha256": "1467c1659d0eee37c94c3cf851157aa9692f6469df9fb3ca1a1cf9a48c0e3da2",
    "lines": 481,
    "underscore_prefix": false,
    "has_main_guard": true,
@@ -386,7 +349,7 @@
       ],
       "kwargs": {
        "metavar": "DIR",
-       "help": "scan a tree: .py .sh .md .json .ts, dot dirs skipped"
+       "help": "scan a tree: .py .sh .md .json .ts .v, dot dirs skipped"
       }
      },
      {
@@ -655,6 +618,7 @@
        "--rocq"
       ],
       "kwargs": {
+       "default": "<dynamic>",
        "help": "rocq binary (default ROCWASH_ROCQ)"
       }
      },
@@ -663,6 +627,7 @@
        "--coqchk"
       ],
       "kwargs": {
+       "default": "<dynamic>",
        "help": "coqchk binary (default ROCWASH_COQCHK)"
       }
      },
@@ -671,6 +636,7 @@
        "--timeout"
       ],
       "kwargs": {
+       "type": "<dynamic>",
        "default": 600,
        "help": "per-subprocess timeout seconds (default 600)"
       }
@@ -687,13 +653,13 @@
     ],
     "positionals": [],
     "optionals": [
-     "--coqchk",
-     "--keep",
+     "--repo",
      "--manifest",
      "--out",
-     "--repo",
      "--rocq",
-     "--timeout"
+     "--coqchk",
+     "--timeout",
+     "--keep"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -734,17 +700,23 @@
       "kind": "env_rocwash",
       "count": 14,
       "samples": [
-       "ROCWASH_ROCQ",
-       "ROCWASH_COQCHK"
+       "ROCWASH_COQCHK",
+       "ROCWASH_ROCQ"
       ]
      },
      {
       "kind": "coq_rocq",
-      "count": 92,
+      "count": 83,
       "samples": [
-       "rocqwash",
-       "rocq",
-       "coqchk"
+       "",
+       "chk"
+      ]
+     },
+     {
+      "kind": "windows_guard",
+      "count": 1,
+      "samples": [
+       "Windows"
       ]
      },
      {
@@ -754,14 +726,15 @@
        "cpu_guard"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": false,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/anchor_guard.py [--repo] [--manifest] [--out] [--rocq] [--coqchk] [--timeout] [--keep]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": false,
+   "selftest_token_face": true
   },
   {
    "name": "attest_join.py",
@@ -830,9 +803,9 @@
     "positionals": [],
     "optionals": [
      "--attest",
-     "--basename-fallback",
-     "--out",
      "--report",
+     "--out",
+     "--basename-fallback",
      "--selftest"
     ],
     "subcommands": [],
@@ -870,21 +843,21 @@
     "markers": [
      {
       "kind": "coq_rocq",
-      "count": 12,
+      "count": 4,
       "samples": [
-       "rocqwash",
-       "coqchk",
-       "coqc"
+       "c",
+       "chk"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/attest_join.py [--attest] [--report] [--out] [--basename-fallback] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "auto_merge.py",
@@ -1059,9 +1032,9 @@
   },
   {
    "name": "auto_round.py",
-   "bytes": 89111,
-   "sha256": "03d7ccce95cc8310a4cde33d1856c949379884c11a71bcfb9e50461cfc5a04d5",
-   "lines": 1990,
+   "bytes": 95334,
+   "sha256": "087ab694df89565a5fe2fc8e497004d0ba4f984c373881b5d615c191f2e2cb4d",
+   "lines": 2110,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -1156,6 +1129,16 @@
       "kwargs": {
        "default": "",
        "help": "commit: JSON file of {file, line} touch sites"
+      }
+     },
+     {
+      "flags": [
+       "--scheduler-plan"
+      ],
+      "kwargs": {
+       "default": "",
+       "dest": "scheduler_plan",
+       "help": "commit: scheduler plan document (schema rocqwash.scheduler-lite.plan/1) whose schedulingInput influence rides the ledger row as the scheduling_input trace"
       }
      },
      {
@@ -1321,6 +1304,7 @@
      "--classes",
      "--files",
      "--hits",
+     "--scheduler-plan",
      "--class-confidence",
      "--message",
      "--continue",
@@ -1372,7 +1356,7 @@
     "needs_special_environment": false
    },
    "invocation": {
-    "form": "python tools/auto_round.py <command> <refined> [--selftest] [--repo-root] [--autonomy] [--state] [--ledger] [--classes] [--files] [--hits] [--class-confidence] [--message] [--continue] [--dry-run] [--class] [--confidence] [--note] [--set] [--promote] [--to] [--from] [--emit] [--limit] [--round]",
+    "form": "python tools/auto_round.py <command> <refined> [--selftest] [--repo-root] [--autonomy] [--state] [--ledger] [--classes] [--files] [--hits] [--scheduler-plan] [--class-confidence] [--message] [--continue] [--dry-run] [--class] [--confidence] [--note] [--set] [--promote] [--to] [--from] [--emit] [--limit] [--round]",
     "basis": "argparse-reconstructed"
    },
    "selftest_flag": true,
@@ -1380,9 +1364,9 @@
   },
   {
    "name": "axiom_audit.py",
-   "bytes": 43335,
-   "sha256": "ab1da9eb9b379853a7ff5fc3a59d7495bad7825de9241bfc84e3fc78b2e39a9a",
-   "lines": 994,
+   "bytes": 44947,
+   "sha256": "598c48cca3fb9a8282058a4005e4acab413308864ca556d9b21243e02d4c09a0",
+   "lines": 1021,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -1610,15 +1594,15 @@
   },
   {
    "name": "axiom_guard.py",
-   "bytes": 42165,
-   "sha256": "c1fe0183dd1062983f892f1eecd4bda6f5a80ee42e3014b86017441c4006ebbd",
-   "lines": 909,
+   "bytes": 53198,
+   "sha256": "c3a6221695301c7535f40fcdce7408ba3b489a6d5c728c10cb40f3fbe19afe0d",
+   "lines": 1108,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 36,
-    "head": "axiom_guard.py - repo-wide axiom guard over every .v file (rocqwash tools/).\nPurpose.  Answer \"what does each theorem actually rest on?\" mechanically\n  for the whole repository: every .v file is compiled in a private temp\n  workdir and judged at two levels (a per-theorem Print Assumptions\n  census plus the coqchk kernel recheck); the standard is strict - every\n  statement Closed, the axiom whitelist empty by default.  A third,\n  strictly additive trust-surface face (verdict-neutral to that\n  judgment) sweeps every source for the Rocq switches that disable\n  kernel checks and for ML module entr"
+    "lines": 26,
+    "head": "axiom_guard.py - repo-wide axiom guard over every .v file (rocqwash tools/).\nPurpose.  Answer \"what does each theorem actually rest on?\" mechanically\n  for the whole repository: every .v file is compiled in a private temp\n  workdir and judged at two levels (a per-theorem Print Assumptions\n  census plus the coqchk kernel recheck); the standard is strict - every\n  statement Closed, the axiom whitelist empty by default.  A third,\n  strictly additive trust-surface face (verdict-neutral) sweeps the\n  kernel-check-disabling switches, ML module entry points, project\n  -admit/-type-in-type/-noinit fla"
    },
    "argparse": {
     "imported": true,
@@ -1692,6 +1676,26 @@
      },
      {
       "flags": [
+       "--strict"
+      ],
+      "kwargs": {
+       "action": "store_true",
+       "help": "strict mode: compile-broken files and trust-surface alarm files are red (default: debt / verdict-neutral)"
+      }
+     },
+     {
+      "flags": [
+       "--strict-exclude"
+      ],
+      "kwargs": {
+       "action": "append",
+       "default": "<dynamic>",
+       "dest": "strict_excludes",
+       "help": "strict-gate scope entry (repeatable; repo-relative file or directory): under --strict a file under it contributes no red of any kind (compile-broken stays debt, named in the report's strict_excluded face; axiom-verdict reds are scoped the same way); trust-surface alarms are never excludable; inert without --strict"
+      }
+     },
+     {
+      "flags": [
        "--selftest"
       ],
       "kwargs": {
@@ -1709,15 +1713,15 @@
      "--allow-axiom",
      "--timeout",
      "--keep",
+     "--strict",
+     "--strict-exclude",
      "--selftest"
     ],
     "subcommands": [],
     "has_subparsers": false,
     "set_defaults_func": false
    },
-   "usage_face": [
-    "python3 tools/axiom_guard.py --selftest"
-   ],
+   "usage_face": [],
    "imports": {
     "modules": [
      "argparse",
@@ -1766,7 +1770,7 @@
      },
      {
       "kind": "thermal_wrapper",
-      "count": 1,
+      "count": 2,
       "samples": [
        "cpu_guard"
       ]
@@ -1775,7 +1779,7 @@
     "needs_special_environment": true
    },
    "invocation": {
-    "form": "python tools/axiom_guard.py [--repo] [--out] [--rocq] [--coqchk] [--allow-axiom] [--timeout] [--keep] [--selftest]",
+    "form": "python tools/axiom_guard.py [--repo] [--out] [--rocq] [--coqchk] [--allow-axiom] [--timeout] [--keep] [--strict] [--strict-exclude] [--selftest]",
     "basis": "argparse-reconstructed"
    },
    "selftest_flag": true,
@@ -1783,9 +1787,9 @@
   },
   {
    "name": "b_gate_audit.py",
-   "bytes": 21052,
-   "sha256": "91eb07379320614c3b2b3d8bf17d9db110d9e67be96421dda5b4d49cee6c8115",
-   "lines": 498,
+   "bytes": 27150,
+   "sha256": "5569ac5f82873e5306e865165d78a6561529c90acf13b5e22a004ef38c108cf6",
+   "lines": 633,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -1805,7 +1809,7 @@
       ],
       "kwargs": {
        "action": "store_true",
-       "help": "run four offline vectors on temporary files and exit"
+       "help": "run the offline vectors on temporary files and exit"
       }
      }
     ],
@@ -1963,9 +1967,9 @@
   },
   {
    "name": "bus_feeder.py",
-   "bytes": 33104,
-   "sha256": "732632c270688291887f543ebdb1aedebc21eb80dad54d5688285a582a5c58be",
-   "lines": 751,
+   "bytes": 33282,
+   "sha256": "f636480bc0505ecf96db35c2357b65f5ad5fc9ae97424ff99d4f9814f97814eb",
+   "lines": 754,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -2301,15 +2305,15 @@
   },
   {
    "name": "capability_index.py",
-   "bytes": 26815,
-   "sha256": "981ef6134ab9442d32b3ab58ea670319bf8828e974242af5a0955b5406f4ff7e",
-   "lines": 641,
+   "bytes": 27551,
+   "sha256": "a51cf253b9a2b2a3e2a09be0391c7bfd51f7746b336aebe15e5bdc817bad98cf",
+   "lines": 656,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 49,
-    "head": "capability_index.py - census-rendered tool capability index CLI (R-4).\n\nPurpose.  Renders the rocqwash tool capability index from the census masters\n  instead of returning one opaque document: the primary master is the census\n  output docs/census-tools.json (one record per tool), the secondary master is\n  the AST flag-shape table docs/flag-shape.json, and the MCP roster (face\n  counts per tool) is read AST-level from TOOL_SPECS in tools/mcp_server.py.\n  Three output faces share those same masters so a summary count and a full\n  record can never disagree: mode full (the default, unchanged by R-"
+    "lines": 22,
+    "head": "capability_index.py - census-rendered tool capability index CLI (R-4).\nPurpose.  Renders the rocqwash tool capability index from the census\n  masters instead of returning one opaque document: the primary master is\n  docs/census-tools.json, the secondary master is docs/flag-shape.json,\n  and the MCP roster is read AST-level from TOOL_SPECS in\n  tools/mcp_server.py.  Three output faces share those same masters so a\n  summary count and a full record can never disagree; the face semantics\n  and the carried master-drift note live in the extended contract below.\nInterface.  python3 tools/capability_"
    },
    "argparse": {
     "imported": true,
@@ -2433,7 +2437,6 @@
       ],
       "kwargs": {
        "nargs": "?",
-       "const": true,
        "default": null,
        "dest": "json_out",
        "help": "with --measure: bare, print the single snapshot JSON object on stdout; with a PATH argument, write that object to the caller-named path"
@@ -2509,15 +2512,15 @@
     ],
     "positionals": [],
     "optionals": [
-     "--allow-dirty-anchor",
-     "--append",
+     "--repo",
+     "--measure",
+     "--json",
+     "--gate",
      "--baseline",
      "--compare",
+     "--append",
+     "--allow-dirty-anchor",
      "--from-sha",
-     "--gate",
-     "--json",
-     "--measure",
-     "--repo",
      "--selftest"
     ],
     "subcommands": [],
@@ -2548,45 +2551,35 @@
     "transport_imports": [],
     "adjacent_imports": [],
     "literal_face": [],
-    "subprocess_bridge_suspect": true,
-    "zero_network": false,
+    "subprocess_bridge_suspect": false,
+    "zero_network": true,
     "git_subprocess_network_face": {
-     "present": true,
-     "tokens": [
-      "git",
-      "git status"
-     ]
+     "present": false,
+     "tokens": []
     }
    },
    "skip_face": {
-    "markers": [
-     {
-      "kind": "coq_rocq",
-      "count": 1,
-      "samples": [
-       "rocqwash"
-      ]
-     }
-    ]
+    "markers": [],
+    "needs_special_environment": false
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/capability_ratchet.py [--repo] [--measure] [--json] [--gate] [--baseline] [--compare] [--append] [--allow-dirty-anchor] [--from-sha] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "census_rescan.py",
-   "bytes": 26326,
-   "sha256": "336de514e10018a81ab5b8e9ce16f7b063a583e3015e2ce053d4febf1be2d628",
-   "lines": 600,
+   "bytes": 32788,
+   "sha256": "f24970799e191e97f8efd5221b98b2d826fff60c81a43626d8492def6036686c",
+   "lines": 705,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 63,
-    "head": "census_rescan.py - AST word-face census re-scan generator (rocqwash tools/).\nPurpose.  The in-repo reproduction face of the census lane: the standing\n  docs/census-tools.json (70 records, meta method \"python -I AST word-face\n  parse; no listed tool executed; stdlib only\", generated 2026-11-22) was\n  produced by a lane-side one-off that is not in the repository, so the\n  files that landed after it could not be censused and count_guard's R6\n  face reads a permanent declared-lag.  This tool re-produces the record\n  set under its own documented v1 rules (below), appends the rows for\n  tools the st"
+    "lines": 29,
+    "head": "census_rescan.py - AST word-face census re-scan generator (rocqwash tools/).\nPurpose.  The in-repo reproduction face of the census lane: the standing\n  docs/census-tools.json was cast by a lane-side one-off absent from the\n  repository (its cast-time facts live in the census meta, not in prose),\n  so files added after the cast went uncensused and count_guard's R6 face\n  read a permanent declared-lag.  This tool re-produces the record set\n  under its own v1 rules (the extended contract comment below), appends\n  rows for tools the standing census lacks, and merges into the standing\n  file with o"
    },
    "argparse": {
     "imported": true,
@@ -2646,12 +2639,12 @@
     ],
     "positionals": [],
     "optionals": [
-     "--merge",
-     "--only",
-     "--out",
      "--repo",
+     "--tools",
+     "--only",
      "--stand",
-     "--tools"
+     "--merge",
+     "--out"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -2668,29 +2661,38 @@
      "json",
      "os",
      "re",
+     "shutil",
      "subprocess",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "shutil",
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
     "adjacent_imports": [],
     "literal_face": [
-     "https://example.invalid/x"
+     {
+      "token": "curl_subprocess",
+      "count": 1
+     },
+     {
+      "token": "wget",
+      "count": 1
+     },
+     {
+      "token": "https_url",
+      "count": 2
+     }
     ],
     "subprocess_bridge_suspect": true,
     "zero_network": false,
     "git_subprocess_network_face": {
      "present": true,
      "tokens": [
-      "git",
-      "git push"
+      "fetch"
      ]
     }
    },
@@ -2698,72 +2700,64 @@
     "markers": [
      {
       "kind": "ocaml_opam",
-      "count": 4,
+      "count": 1,
       "samples": [
-       "ocaml",
-       "opam",
-       "ocamlfind"
+       "opam"
       ]
      },
      {
       "kind": "coq_rocq",
-      "count": 9,
+      "count": 6,
       "samples": [
-       "rocqwash",
-       "coq",
-       "coqc"
-      ]
-     },
-     {
-      "kind": "thermal_wrapper",
-      "count": 2,
-      "samples": [
-       "cpu_guard",
-       "thermal"
-      ]
-     },
-     {
-      "kind": "selfhosted_runner",
-      "count": 1,
-      "samples": [
-       "runner"
+       "",
+       "c",
+       "chk",
+       "dep",
+       "top"
       ]
      },
      {
       "kind": "lean_lake_mathlib",
-      "count": 4,
+      "count": 3,
       "samples": [
-       "lean4",
+       "elan",
        "lake",
        "mathlib"
       ]
      },
      {
-      "kind": "windows_guard",
-      "count": 3,
+      "kind": "macos_tooling",
+      "count": 4,
       "samples": [
-       "windows",
-       "win32",
-       ""
+       "darwin",
+       "dyld",
+       "macos",
+       "otool"
       ]
      },
      {
-      "kind": "macos_tooling",
-      "count": 5,
+      "kind": "windows_guard",
+      "count": 1,
       "samples": [
-       "macos",
-       "darwin",
-       "dyld"
+       "win32"
+      ]
+     },
+     {
+      "kind": "thermal_wrapper",
+      "count": 1,
+      "samples": [
+       "cpu_guard"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": false,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/census_rescan.py [--repo] [--tools] [--only] [--stand] [--merge] [--out]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": false,
+   "selftest_token_face": true
   },
   {
    "name": "chain_graph.py",
@@ -2878,9 +2872,9 @@
   },
   {
    "name": "ci_triage.py",
-   "bytes": 128733,
-   "sha256": "622ceb109cd43a87dc213ad6cb08ac24fca962c8415648cbb24ff3aef04293f9",
-   "lines": 2316,
+   "bytes": 128855,
+   "sha256": "6be3655274d60e8061dda91dfc78fb83d45e76e119d2b3b6c8ef27392828cc2b",
+   "lines": 2318,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -3477,14 +3471,14 @@
   },
   {
    "name": "coqtop_batch.py",
-   "bytes": 11107,
-   "sha256": "a2bcf9d47aefc7295dc9cc50012ec0453232d4d14df464a87e5c70228600a1c6",
-   "lines": 267,
+   "bytes": 11303,
+   "sha256": "656e2608dc503f1b451e3af7e4dc05e11e73bd32279e557ddfe0d4bb49deea31",
+   "lines": 271,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 24,
+    "lines": 28,
     "head": "coqtop_batch.py - batch statement feed through coqtop with error classification (rocqwash tools/).\nPurpose.  One deterministic batch face for the external-evaluation gap\n  finding \"coqtop-stdin multi-error batch collection\": feeds one statement\n  file to coqtop over stdin, chunks the transcript on the prompt markers,\n  and classifies per-statement outcomes (ok / error with the captured\n  message lines / unmatched tail), so a multi-error session yields every\n  error at once with statement attribution instead of one-compile-one-error\n  triage (probe_engine.py covers the single-error compile face"
    },
    "argparse": {
@@ -3516,6 +3510,7 @@
        "--timeout"
       ],
       "kwargs": {
+       "type": "<dynamic>",
        "default": 300,
        "help": "per-run timeout seconds (default 300)"
       }
@@ -3533,10 +3528,10 @@
     ],
     "positionals": [],
     "optionals": [
-     "--coqtop",
      "--input",
-     "--json",
-     "--timeout"
+     "--coqtop",
+     "--timeout",
+     "--json"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -3551,13 +3546,12 @@
      "os",
      "re",
      "subprocess",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -3581,26 +3575,33 @@
      },
      {
       "kind": "coq_rocq",
-      "count": 19,
+      "count": 18,
       "samples": [
-       "coqtop",
-       "rocqwash"
+       "top"
+      ]
+     },
+     {
+      "kind": "thermal_wrapper",
+      "count": 1,
+      "samples": [
+       "cpu_guard"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": false,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/coqtop_batch.py [--input] [--coqtop] [--timeout] [--json]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": false,
+   "selftest_token_face": true
   },
   {
    "name": "count_guard.py",
-   "bytes": 25212,
-   "sha256": "c9e445b9485bad0816c6329e1638c16ed70bba01d99384a389d6fbb753bf61a2",
-   "lines": 620,
+   "bytes": 27932,
+   "sha256": "d78052f0a89931c2e1ff278f247d16e229dfe59abed210d7b76c9fab4e4246a1",
+   "lines": 669,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -3645,8 +3646,8 @@
     ],
     "positionals": [],
     "optionals": [
-     "--json",
      "--repo",
+     "--json",
      "--selftest"
     ],
     "subcommands": [],
@@ -3658,7 +3659,7 @@
     "modules": [
      "argparse",
      "ast",
-     "importlib",
+     "importlib.util",
      "io",
      "json",
      "os",
@@ -3693,32 +3694,33 @@
       ]
      },
      {
-      "kind": "coq_rocq",
-      "count": 5,
+      "kind": "windows_guard",
+      "count": 1,
       "samples": [
-       "rocqwash"
+       "Windows"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/count_guard.py [--repo] [--json] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "cw_doctor.py",
-   "bytes": 60001,
-   "sha256": "ec21c8c437be1e7b675b9b1598a86f92b4275bc8fbaf429eb0924318603ee9e9",
-   "lines": 1194,
+   "bytes": 59813,
+   "sha256": "ebf4336d00c6bad74e73465d6a022612cb54da532ea5f0e740ce5ccf2365d204",
+   "lines": 1188,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 75,
-    "head": "cw_doctor.py — aggregate health doctor: four-domain rollup (rocqwash tools/).\n\nPurpose.  One-shot overall health assessment: orchestrates the existing\n  per-domain tools over four domains, each driven by subprocess (write\n  orchestration, never re-implementation — each tool's CLI and JSON schema\n  are read before wiring; a tool failure or malformed report is fail-loud;\n  zero new engines), and aggregates them into an overall health score 0-100\n  plus a per-domain verdict plus an advice list (one entry per non-passing\n  domain, pointing at the corresponding tool).  Domain 1 env (weight 40) =\n  "
+    "lines": 26,
+    "head": "cw_doctor.py — aggregate health doctor: four-domain rollup (rocqwash tools/).\n\nPurpose.  One-shot overall health assessment: orchestrates the existing\n  per-domain tools over four domains by subprocess (write orchestration,\n  never re-implementation; a tool failure or malformed report is\n  fail-loud; zero new engines) and aggregates them into an overall\n  health score 0-100, a per-domain verdict, and an advice list.  The\n  domain scoring, score formula, advice table, injector contract,\n  determinism rules, and exit-code detail are specified in the extended\n  contract below the header.\nInterfac"
    },
    "argparse": {
     "imported": true,
@@ -4382,15 +4384,15 @@
   },
   {
    "name": "doc_lint.py",
-   "bytes": 69864,
-   "sha256": "9e81a5a94e31cf1d98c6338da61981f689751570181f9cc77ad5a4a6c3cd9d9b",
-   "lines": 1442,
+   "bytes": 69976,
+   "sha256": "2f0a2b7a469c533e3a8a4addfc8259772a5743a08de4ff4c28a50217a371d3f3",
+   "lines": 1440,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 51,
-    "head": "doc_lint.py — the docs-vs-implementation consistency three-check tool (docs <-> tools reconciliation; guards against documentation drift; rocqwash tools/).\n\nPurpose.  Runs the three checks (all purely local, zero network, zero\n  compiles, Python 3 stdlib only, orchestrating zero new engines — every\n  parsing rule is anchored to the current on-disk lines, no invented\n  shapes) and reports whether the documentation and the implementation\n  agree.  Read-only by construction: nothing is ever written into the\n  audited repository.\n\nInterface.  python3 tools/doc_lint.py [--repo DIR] [--json OUT]\n  ["
+    "lines": 22,
+    "head": "doc_lint.py — the docs-vs-implementation consistency three-check tool (docs <-> tools reconciliation; guards against documentation drift; rocqwash tools/).\nPurpose.  Runs the three checks (purely local, zero network, zero\n  compiles, stdlib only, zero new engines — every parsing rule anchored\n  to the current on-disk lines) and reports whether the documentation\n  and the implementation agree.  Read-only by construction: nothing is\n  ever written into the audited repository.\nInterface.  python3 tools/doc_lint.py [--repo DIR] [--json OUT]\n  [--help-cap N] | --selftest.  Report schema rocqwash-do"
    },
    "argparse": {
     "imported": true,
@@ -5478,9 +5480,9 @@
   },
   {
    "name": "gap_cluster.py",
-   "bytes": 30859,
-   "sha256": "ca1ce68ff7c895ee3d982b06d719411b840e61db378336f2a989c802a5e76a13",
-   "lines": 657,
+   "bytes": 33672,
+   "sha256": "dbfddac5e2d8bd8566296ee5220d83af8277fd819564d92e24e60d493b8e48a9",
+   "lines": 709,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
@@ -6119,14 +6121,14 @@
   },
   {
    "name": "independence_screener.py",
-   "bytes": 14432,
-   "sha256": "2c9c39a9290f888eb36d8db4f7ba6c1ed0ead8a2de7f9827e897b8912a3bcecf",
-   "lines": 338,
+   "bytes": 14572,
+   "sha256": "7f4eb8e14cdd4e184c8fa3157c2cc8cb7f21c87573df91f6585c4ace6d517b80",
+   "lines": 342,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 37,
+    "lines": 41,
     "head": "independence_screener.py - name-level independence screening (rocqwash tools/).\nPurpose.  The mechanical first-pass face of the independence requirement\n  that mutants-v1.json records as an authoring obligation (\"Anchors must\n  derive their certificate independently of the suspect series\") and that\n  anchor_guard v2 honestly leaves as future work beyond V7's non-emptiness\n  check.  Given a rocqwash.anchor/1 manifest and the rocqwash.mutants/1\n  defect library, the screener extracts each mutant's site identifiers\n  (the function/module names its pattern+replacement fields name - the\n  suspect-s"
    },
    "argparse": {
@@ -6171,8 +6173,8 @@
     ],
     "positionals": [],
     "optionals": [
-     "--library",
      "--manifest",
+     "--library",
      "--out",
      "--selftest"
     ],
@@ -6188,15 +6190,14 @@
      "json",
      "os",
      "re",
+     "shutil",
      "subprocess",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "shutil",
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -6210,34 +6211,27 @@
     }
    },
    "skip_face": {
-    "markers": [
-     {
-      "kind": "coq_rocq",
-      "count": 8,
-      "samples": [
-       "rocqwash"
-      ]
-     }
-    ]
+    "markers": [],
+    "needs_special_environment": false
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/independence_screener.py [--manifest] [--library] [--out] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "jargon_apply.py",
-   "bytes": 51479,
-   "sha256": "7eca4cbbd21cee43e6284e31b0021997c183b5a7a89a7769562e5799de32b575",
-   "lines": 1160,
+   "bytes": 51870,
+   "sha256": "f53948e16237e76ec0784e9b26b0e193650f3ebb24692b56d6cf79f5ee155c8b",
+   "lines": 1166,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 33,
-    "head": "jargon_apply.py - apply the jargon-to-standard map to prose faces.\n\nPurpose.  Reads seeds/jargon/jargon-map.json (159 entries: the 62-entry\n  seed prefix plus the md-table superset the P1 sync absorbed) read-only and\n  drives the E2 application face: plan every machine-applicable occurrence\n  of a banned face on .py/.sh/.md prose faces; behind --apply only, splice\n  the mapped standard in and rescan via tools/norm_lint.py with the\n  projected table; residue zero is the exit-zero gate and a second apply\n  plans zero would-fix items.  rewrite_or_delete rows are never applied by\n  machine (human "
+    "lines": 21,
+    "head": "jargon_apply.py - apply the jargon-to-standard map to prose faces.\nPurpose.  Reads seeds/jargon/jargon-map.json (159 entries: the 62-entry\n  seed prefix plus the md-table superset the P1 sync absorbed) read-only and\n  drives the E2 application face: plan every machine-applicable occurrence\n  of a banned face on .py/.sh/.md prose faces; behind --apply only, splice\n  the mapped standard in and rescan via tools/norm_lint.py with the\n  projected table; residue zero is the exit-zero gate and a second apply\n  plans zero would-fix items.  The guarded-row rules and the frozen-face\n  exclusions are in "
    },
    "argparse": {
     "imported": true,
@@ -6526,15 +6520,15 @@
   },
   {
    "name": "lean_axiom_sweep.py",
-   "bytes": 127022,
-   "sha256": "827ef755ece32eeadf26e03b1084b40c399ce57dd3f77d091fe4a1cdbff8c560",
-   "lines": 2514,
+   "bytes": 127602,
+   "sha256": "bf9946faf47f486cdcf064993a883f3f83739e1cbcf69e2176f809d02d463e9c",
+   "lines": 2525,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 75,
-    "head": "lean_axiom_sweep.py - per-theorem axiom-closure classifier for Lean claim audits.\nPurpose.  Make \"0 sorry 0 axiom\" claims mechanically reproducible per theorem:\n  the declaration face of the target .lean file(s) is enumerated and each\n  declaration is probed with `#print axioms <decl>` via the copy-append\n  form: the target file is copied to a private temp checker file and one\n  probe line per declaration is appended to the copy, so private\n  declarations are probed in their own file's context (the import-based\n  checker form survives only for cross-file aggregated sweeps where\n  copy-append i"
+    "lines": 22,
+    "head": "lean_axiom_sweep.py - per-theorem axiom-closure classifier for Lean claim audits.\nPurpose.  Make \"0 sorry 0 axiom\" claims mechanically reproducible per\n  theorem: each declaration of the target .lean file(s) is probed with\n  `#print axioms <decl>` via the copy-append form (private temp checker\n  copy, one appended probe line per declaration) and classified CLEAN /\n  BENIGN-STANDARD / SORRY-ALARM / CUSTOM-AXIOM-ALARM / PRIVATE-COVERED /\n  UNPARSED (honest); the class definitions and the enumeration, probe,\n  gate, and pin detail live in the detail block below the header.\nInterface.  python -I t"
    },
    "argparse": {
     "imported": true,
@@ -6665,7 +6659,7 @@
     "markers": [
      {
       "kind": "lean_lake_mathlib",
-      "count": 243,
+      "count": 244,
       "samples": [
        ".lean",
        "LEAN_OUT_CLEAN",
@@ -6740,6 +6734,7 @@
        "--rocq"
       ],
       "kwargs": {
+       "default": "<dynamic>",
        "help": "compile engine binary (default ROCWASH_ROCQ, then PATH coqc / rocq)"
       }
      },
@@ -6769,7 +6764,8 @@
       ],
       "kwargs": {
        "metavar": "OUT",
-       "default": null
+       "default": null,
+       "help": "<dynamic>"
       }
      },
      {
@@ -6786,7 +6782,11 @@
       "flags": [
        "--timeout"
       ],
-      "kwargs": {}
+      "kwargs": {
+       "type": "<dynamic>",
+       "default": "<dynamic>",
+       "help": "<dynamic>"
+      }
      },
      {
       "flags": [
@@ -6810,17 +6810,17 @@
     ],
     "positionals": [],
     "optionals": [
-     "--baseline",
-     "--census-json",
      "--fixtures",
-     "--json",
-     "--lean-face",
-     "--lean-sweep-json",
-     "--rocq",
      "--rocq-face",
-     "--selftest",
+     "--lean-face",
+     "--rocq",
+     "--lean-sweep-json",
+     "--census-json",
      "--snapshot",
-     "--timeout"
+     "--baseline",
+     "--timeout",
+     "--json",
+     "--selftest"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -6830,7 +6830,7 @@
    "imports": {
     "modules": [
      "argparse",
-     "importlib",
+     "importlib.util",
      "json",
      "os",
      "shutil",
@@ -6859,36 +6859,41 @@
       "kind": "env_rocwash",
       "count": 17,
       "samples": [
-       "ROCWASH_ROCQ",
-       "ROCWASH_CENSUS_CUSTOM_TEXT",
+       "ROCWASH_CENSUS_ADMITTED_DECLARED",
+       "ROCWASH_CENSUS_ADMITTED_STMTS",
+       "ROCWASH_CENSUS_ADMITTED_TEXT",
+       "ROCWASH_CENSUS_CUSTOM_DECLARED",
        "ROCWASH_CENSUS_CUSTOM_STMTS"
       ]
      },
      {
       "kind": "coq_rocq",
-      "count": 40,
+      "count": 26,
       "samples": [
-       "rocq",
-       "rocqwash",
-       "coqc"
+       "",
+       "c"
       ]
      },
      {
       "kind": "lean_lake_mathlib",
-      "count": 62,
+      "count": 105,
       "samples": [
-       "lean",
-       "lake"
+       ".lean",
+       "LEAN_FROZEN_KEYS",
+       "LEAN_OUT_",
+       "LEAN_OUT_CLEAN",
+       "LEAN_OUT_CUSTOM"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/lean_parity_crosswalk.py [--fixtures] [--rocq-face] [--lean-face] [--rocq] [--lean-sweep-json] [--census-json] [--snapshot] [--baseline] [--timeout] [--json] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "lean_sweep.py",
@@ -7160,15 +7165,15 @@
   },
   {
    "name": "learning_feedback.py",
-   "bytes": 35331,
-   "sha256": "5107effbb66f2669ebf10a11685070fb1b60f9b111feb93eca82f67dcac327c2",
-   "lines": 740,
+   "bytes": 86875,
+   "sha256": "87c0768e34f782edf3804a3d0246715ebbedba44438c88b70e74cb5852bfa839",
+   "lines": 1795,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 28,
-    "head": "learning_feedback.py - scheduling feedback face over the three standing ledgers.\nPurpose.  Read the round ledger, the round state, and the experience ledger\n  (schemas rocqwash-round/1, rocqwash.round-state/1, rocqwash-exp/1)\n  strictly read-only, and cast the scheduling feedback face (schema\n  rocqwash.scheduling-feedback/1) into docs/scheduling-feedback.json: the\n  round admission face, the repair outcome face, and the optional\n  calibration reading (entry count, agreement rate, per-grade breakdown).\n  The approval rate becomes a readable number here; scheduling does not\n  yet consume it (th"
+    "lines": 29,
+    "head": "learning_feedback.py - scheduling feedback face over the three standing ledgers.\nPurpose.  Read the round ledger, the round state, and the experience\n  ledger strictly read-only, and cast the scheduling feedback face\n  (schema rocqwash.scheduling-feedback/1) into docs/scheduling-feedback.json:\n  the round admission face, the repair outcome face, the optional\n  calibration reading, and the computed feedback edge (closed / partial\n  / open, never hard-coded).  The opt-in --promote scan appends promotion\n  event rows (rocqwash-exp/1+promotion) into docs/exp-ledger.jsonl through\n  the sibling exp_"
    },
    "argparse": {
     "imported": true,
@@ -7180,13 +7185,64 @@
       ],
       "kwargs": {
        "action": "store_true",
-       "help": "run the seven selftest vectors on temporary fixtures (zero repository paths)"
+       "help": "run the ten selftest vectors on temporary fixtures (zero repository paths)"
+      }
+     },
+     {
+      "flags": [
+       "--promote"
+      ],
+      "kwargs": {
+       "action": "store_true",
+       "help": "scan the standing ledgers and append the promotion event rows into the experience ledger (append-only, idempotent; the only writing mode)"
+      }
+     },
+     {
+      "flags": [
+       "--ledger"
+      ],
+      "kwargs": {
+       "default": "",
+       "help": "promote: experience-ledger path override (default: docs/exp-ledger.jsonl)"
+      }
+     },
+     {
+      "flags": [
+       "--ts"
+      ],
+      "kwargs": {
+       "default": "",
+       "help": "promote: ISO date/timestamp stamped on the appended rows (default: now UTC)"
+      }
+     },
+     {
+      "flags": [
+       "--actor"
+      ],
+      "kwargs": {
+       "default": "",
+       "help": "promote: optional actor carried verbatim as the actor field (schema increment, outside the fingerprint seen set)"
+      }
+     },
+     {
+      "flags": [
+       "--dry-run"
+      ],
+      "kwargs": {
+       "action": "store_true",
+       "dest": "dry_run",
+       "help": "promote: cast the events and report, write nothing"
       }
      }
     ],
     "positionals": [],
     "optionals": [
-     "--selftest"
+     "--selftest",
+     "--promote",
+     "--ledger",
+     "--ts",
+     "--actor",
+     "--dry-run"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -7196,6 +7252,13 @@
    "imports": {
     "modules": [
      "argparse",
+     "ast",
+     "b_gate_audit",
+     "contextlib",
+     "datetime",
+     "exp_port",
+     "hashlib",
+     "io",
      "json",
      "os",
      "re",
@@ -7204,8 +7267,14 @@
      "tempfile"
     ],
     "third_party": [],
-    "local": [],
-    "guarded_conditional": []
+    "local": [
+     "b_gate_audit",
+     "exp_port"
+    ],
+    "guarded_conditional": [
+     "b_gate_audit",
+     "exp_port"
+    ]
    },
    "network": {
     "transport_imports": [],
@@ -7231,7 +7300,7 @@
     "needs_special_environment": true
    },
    "invocation": {
-    "form": "python tools/learning_feedback.py [--selftest]",
+    "form": "python tools/learning_feedback.py [--selftest] [--promote] [--ledger] [--ts] [--actor] [--dry-run]",
     "basis": "argparse-reconstructed"
    },
    "selftest_flag": true,
@@ -7359,15 +7428,15 @@
   },
   {
    "name": "mcp_server.py",
-   "bytes": 167481,
-   "sha256": "84aa8b72915b42f94132f2c8da8c7e21ef74b0a510924fb07350a76bf55811a9",
-   "lines": 3213,
+   "bytes": 230533,
+   "sha256": "a390a683bba8dbeb3a28eb2fbbe094e0c44934e70018a9eab773bf771caceed9",
+   "lines": 4549,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 47,
-    "head": "mcp_server.py - rocqwash MCP server, stdio plus optional HTTP transport (rocqwash tools/).\nPurpose.  Expose the repository tool capability surface over the Model\n  Context Protocol (MCP) through two transports served by one shared\n  dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the\n  --http face (POST application/json on /mcp, streamable-style\n  request/response, with an internal Mcp-Session-Id response header;\n  Python stdlib http.server, zero new dependencies).  51 registered\n  capabilities, each spec transcribed from its docs/CAPABILITY-INDEX.md\n  entry line (seven later in"
+    "lines": 28,
+    "head": "mcp_server.py - rocqwash MCP server, stdio plus optional HTTP transport (rocqwash tools/).\nPurpose.  Expose the repository tool capability surface over the Model\n  Context Protocol (MCP) through two transports served by one shared\n  dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the\n  --http face (POST application/json on /mcp, streamable-style\n  request/response; Python stdlib http.server, zero new dependencies).\n  64 registered capabilities; default deny for the network and heavy\n  capabilities, credential zero contact, per-call timeout.\nInterface.  `python -I mcp_server.py ["
    },
    "argparse": {
     "imported": true,
@@ -7406,6 +7475,15 @@
      },
      {
       "flags": [
+       "--require-fresh"
+      ],
+      "kwargs": {
+       "action": "store_true",
+       "help": "refuse to serve when the repository is behind the last fetched origin/main, or when the offset cannot be measured: exit 1 with the refresh command (opt-in staleness gate, default off)"
+      }
+     },
+     {
+      "flags": [
        "--stdio"
       ],
       "kwargs": {
@@ -7419,6 +7497,7 @@
      "--selftest",
      "--http",
      "--http-host",
+     "--require-fresh",
      "--stdio"
     ],
     "subcommands": [],
@@ -7429,6 +7508,8 @@
    "imports": {
     "modules": [
      "argparse",
+     "hashlib",
+     "hmac",
      "http.client",
      "http.server",
      "json",
@@ -7463,11 +7544,13 @@
     "markers": [
      {
       "kind": "env_rocwash",
-      "count": 3,
+      "count": 21,
       "samples": [
        "ROCWASH_COQCHK",
+       "ROCWASH_HOME",
        "ROCWASH_LLM_",
-       "ROCWASH_ROCQ"
+       "ROCWASH_MCP_ALLOW_NET",
+       "ROCWASH_MCP_HTTP_SMOKE"
       ]
      },
      {
@@ -7480,7 +7563,7 @@
      },
      {
       "kind": "coq_rocq",
-      "count": 11,
+      "count": 13,
       "samples": [
        "",
        "chk"
@@ -7498,8 +7581,15 @@
       ]
      },
      {
+      "kind": "gpg_signing",
+      "count": 4,
+      "samples": [
+       "gpg"
+      ]
+     },
+     {
       "kind": "thermal_wrapper",
-      "count": 1,
+      "count": 2,
       "samples": [
        "cpu_guard"
       ]
@@ -7508,7 +7598,7 @@
     "needs_special_environment": true
    },
    "invocation": {
-    "form": "python tools/mcp_server.py [--selftest] [--http] [--http-host] [--stdio]",
+    "form": "python tools/mcp_server.py [--selftest] [--http] [--http-host] [--require-fresh] [--stdio]",
     "basis": "argparse-reconstructed"
    },
    "selftest_flag": true,
@@ -7516,14 +7606,14 @@
   },
   {
    "name": "mutant_manifest.py",
-   "bytes": 11473,
-   "sha256": "0b485f781a45584f6b230e135f260742866b9d266f9a2d0673cc6f7a9d7281dc",
-   "lines": 261,
+   "bytes": 11583,
+   "sha256": "338252ced92677a12e0af1640fd6b0c6257b1bf6993703cb9b4bbec0afd41b33",
+   "lines": 264,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 23,
+    "lines": 26,
     "head": "mutant_manifest.py - manifest skeleton generator for anchor_guard (rocqwash tools/).\nPurpose.  One deterministic bridge from the frozen mutation library\n  (tools/mutants-v1.json, schema rocqwash.mutants/1) to an anchor_guard\n  manifest skeleton (schema rocqwash.anchor/1): copies the selected mutant\n  rows verbatim (never re-derived), narrows them per the author-narrowing\n  precedent recorded in the library itself (PROJ-001/CONST-001 carry their\n  own narrowing notes), and emits the skeleton with an empty anchors array -\n  the author then fills anchors (referent/certificate_face/sample_points\n "
    },
    "argparse": {
@@ -7578,9 +7668,9 @@
     ],
     "positionals": [],
     "optionals": [
-     "--families",
      "--library",
      "--module",
+     "--families",
      "--out",
      "--selftest"
     ],
@@ -7595,14 +7685,13 @@
      "io",
      "json",
      "os",
-     "sys"
+     "shutil",
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "shutil",
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -7616,34 +7705,27 @@
     }
    },
    "skip_face": {
-    "markers": [
-     {
-      "kind": "coq_rocq",
-      "count": 8,
-      "samples": [
-       "rocqwash"
-      ]
-     }
-    ]
+    "markers": [],
+    "needs_special_environment": false
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/mutant_manifest.py [--library] [--module] [--families] [--out] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "net_probe.py",
-   "bytes": 28501,
-   "sha256": "731ab7df14fc0068ee8f5e3f94404eca26b4d9a10731e72774ccfb37aeba22c2",
-   "lines": 612,
+   "bytes": 29011,
+   "sha256": "a981d25b4d1c07de38ebf37af0832926d156f8b406e5c431d0d7dcb8a9a41e0c",
+   "lines": 618,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 40,
-    "head": "net_probe.py - network-window probe (rocqwash tools/).\n\nPurpose.  Probe all endpoints with a bare GET and decide the dual-probe\n  stability window (a single-probe round must not initiate): with\n  --stable-window the window holds only when every endpoint is reachable\n  in every round; without it exit 0 only means the probe completed.\n  Reachable = any HTTP status from urlopen(url, timeout=12), 500/400\n  included; URLError, timeout or DNS failure = unreachable (http_code=null);\n  HTTPError subclasses URLError, so exceptions pass classify_error first.\n  A failure whose error says nothing about th"
+    "lines": 20,
+    "head": "net_probe.py - network-window probe (rocqwash tools/).\nPurpose.  Probe all endpoints with a bare GET and decide the dual-probe\n  stability window (a single-probe round must not initiate): with\n  --stable-window the window holds only when every endpoint is reachable\n  in every round; without it exit 0 only means the probe completed.\n  Reachable = any HTTP status from urlopen(url, timeout=12), 500/400\n  included; URLError, timeout or DNS failure = unreachable (http_code=null);\n  HTTPError subclasses URLError, so exceptions pass classify_error first.\n  The unverifiable-outcome registration and th"
    },
    "argparse": {
     "imported": true,
@@ -7916,15 +7998,15 @@
   },
   {
    "name": "norm_lint.py",
-   "bytes": 37945,
-   "sha256": "4ea5908ed675c7ac8f0521a88438daf68b5d00d34995716d7abd1217633deac3",
-   "lines": 944,
+   "bytes": 45102,
+   "sha256": "cb3780e45d1781601f25ff81d414ba2ae9c7f4e6faab3536506e86fd18989450",
+   "lines": 1121,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
     "lines": 29,
-    "head": "norm_lint: annotation-face normalization lint, report-only first form.\n\nPurpose.  Machine-checks prose faces (comments, docstrings, shell help,\n  documentation) of .py/.sh/.md files: (1) header shape, error -- banner\n  plus five-field block, names Purpose. / Interface. / Dependencies. /\n  Evidence. / Exit-codes. verbatim, all five present; (2) jargon, error --\n  mapping-table terms on prose lines (word boundaries for ASCII, whole-\n  word adjacency for CJK, backtick citations exempt); (3) CJK residue,\n  warn -- one finding per file above --cjk-threshold unless whitelisted;\n  (4) process-name cl"
+    "head": "norm_lint: annotation-face normalization lint, report-only first form.\n\nPurpose.  Machine-checks prose faces (comments, docstrings, shell help,\n  documentation) of .py/.sh/.md/.v files: (1) header shape, error -- banner\n  plus five-field block, names Purpose. / Interface. / Dependencies. /\n  Evidence. / Exit-codes. verbatim, all five present; (2) jargon, error --\n  mapping-table terms on prose lines (word boundaries for ASCII, whole-\n  word adjacency for CJK, backtick citations exempt); (3) CJK residue,\n  warn -- one finding per file above --cjk-threshold unless whitelisted;\n  (4) process-name"
    },
    "argparse": {
     "imported": true,
@@ -7938,7 +8020,7 @@
       ],
       "kwargs": {
        "metavar": "DIR",
-       "help": "scan DIR recursively for .py/.sh/.md faces"
+       "help": "scan DIR recursively for .py/.sh/.md/.v faces"
       }
      },
      {
@@ -8013,7 +8095,7 @@
       ],
       "kwargs": {
        "action": "store_true",
-       "help": "run the five selftest vectors on temporary fixtures"
+       "help": "run the seven selftest vectors on temporary fixtures"
       }
      }
     ],
@@ -8170,15 +8252,15 @@
   },
   {
    "name": "periscope.py",
-   "bytes": 75772,
-   "sha256": "29572a090b3cd95b3a399f8e6e9047f227e9186dd13a54af950f1e78f6b6404e",
-   "lines": 1720,
+   "bytes": 76153,
+   "sha256": "6270f40a212286999f8b82b5e8df95a59a6506c394fc7f5ee999495c7e71855d",
+   "lines": 1724,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 39,
-    "head": "periscope: six-source peripheral-intelligence sweep with sentinel companion.\n\nPurpose.  Sweep a configurable observation list of six sources (mathlib\n  PR search, a single pull request, two arXiv legs, the coordination\n  issue with its comments sub-face, and an upstream commit tip checked\n  against a frozen prefix), write raw bodies plus a per-shot NETRED\n  ledger, keep a sentinel window log with zero silent gaps, and emit a\n  judgment draft skeleton (per-source digest, three-state collision\n  screening, C1 trigger verdict, mandatory four-element negative\n  findings, five-item window-schedulin"
+    "lines": 29,
+    "head": "periscope: six-source peripheral-intelligence sweep with sentinel companion.\nPurpose.  Sweep a configurable observation list of six sources (mathlib\n  PR search, a single pull request, two arXiv legs, the coordination\n  issue with its comments sub-face, and an upstream commit tip checked\n  against a frozen prefix), write raw bodies plus a per-shot NETRED\n  ledger, keep a sentinel window log with zero silent gaps, and emit\n  a judgment draft skeleton.  Read-only GET only; every finding,\n  including a negative one, is data and never an error.  The draft\n  skeleton contents and the burned-in beha"
    },
    "argparse": {
     "imported": true,
@@ -8442,10 +8524,13 @@
     ],
     "add_argument": [
      {
-      "flags": [],
+      "flags": [
+       "command"
+      ],
       "kwargs": {
        "nargs": "?",
        "default": "run",
+       "choices": "<dynamic>",
        "help": "the run face (default)"
       }
      },
@@ -8465,6 +8550,7 @@
       ],
       "kwargs": {
        "action": "append",
+       "default": "<dynamic>",
        "metavar": "PATH",
        "help": "gap feed ledger input (repeatable; default docs/gap-feed-ledger.jsonl when present)"
       }
@@ -8475,6 +8561,7 @@
       ],
       "kwargs": {
        "action": "append",
+       "default": "<dynamic>",
        "metavar": "PATH",
        "help": "vacgen report file or directory (repeatable; default docs/vacgen-reports when present)"
       }
@@ -8485,6 +8572,7 @@
       ],
       "kwargs": {
        "action": "append",
+       "default": "<dynamic>",
        "metavar": "PATH",
        "help": "round ledger (default docs/round-ledger.jsonl)"
       }
@@ -8495,6 +8583,7 @@
       ],
       "kwargs": {
        "action": "append",
+       "default": "<dynamic>",
        "metavar": "PATH",
        "help": "autonomy gear config (default autonomy.json)"
       }
@@ -8505,6 +8594,7 @@
       ],
       "kwargs": {
        "action": "append",
+       "default": "<dynamic>",
        "metavar": "PATH",
        "help": "round state roster (default docs/round-state.json)"
       }
@@ -8524,6 +8614,7 @@
        "--threshold"
       ],
       "kwargs": {
+       "type": "<dynamic>",
        "default": null,
        "metavar": "N",
        "help": "TODO-SEAT trigger threshold (scheduler_lite default applies)"
@@ -8534,6 +8625,7 @@
        "--interval-seconds"
       ],
       "kwargs": {
+       "type": "<dynamic>",
        "default": null,
        "metavar": "N",
        "help": "round spacing override (scheduler_lite default applies)"
@@ -8624,6 +8716,7 @@
        "--stop-at"
       ],
       "kwargs": {
+       "choices": "<dynamic>",
        "default": "human",
        "help": "stop after the pure data steps or run ingest to the PENDING draft (default human)"
       }
@@ -8642,25 +8735,25 @@
      "command"
     ],
     "optionals": [
-     "--autonomy",
-     "--b-gate-audit",
-     "--backfill",
-     "--draft-out",
-     "--ef-marker",
-     "--gap-ledger",
-     "--gap-out",
-     "--interval-seconds",
-     "--json",
-     "--now-utc",
-     "--packet-out",
      "--plan",
-     "--policy-ref",
-     "--render-gaps",
+     "--gap-ledger",
      "--reports",
      "--rounds",
+     "--autonomy",
      "--state",
+     "--ef-marker",
+     "--threshold",
+     "--interval-seconds",
+     "--now-utc",
+     "--gap-out",
+     "--render-gaps",
+     "--packet-out",
+     "--backfill",
+     "--draft-out",
+     "--b-gate-audit",
+     "--policy-ref",
      "--stop-at",
-     "--threshold"
+     "--json"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -8673,15 +8766,14 @@
      "json",
      "os",
      "re",
+     "shutil",
      "subprocess",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "shutil",
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -8697,27 +8789,21 @@
    "skip_face": {
     "markers": [
      {
-      "kind": "coq_rocq",
-      "count": 11,
-      "samples": [
-       "rocqwash"
-      ]
-     },
-     {
       "kind": "lean_lake_mathlib",
       "count": 1,
       "samples": [
-       "lean"
+       ".lean"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
+   },
+   "invocation": {
+    "form": "python tools/pipeline_lite.py <command> [--plan] [--gap-ledger] [--reports] [--rounds] [--autonomy] [--state] [--ef-marker] [--threshold] [--interval-seconds] [--now-utc] [--gap-out] [--render-gaps] [--packet-out] [--backfill] [--draft-out] [--b-gate-audit] [--policy-ref] [--stop-at] [--json]",
+    "basis": "argparse-reconstructed"
    },
    "selftest_flag": false,
-   "selftest_token_face": true,
-   "invocation": {
-    "form": "python tools/pipeline_lite.py [--plan] [--gap-ledger] [--reports] [--rounds] [--autonomy] [--state] [--ef-marker] [--threshold] [--interval-seconds] [--now-utc] [--gap-out] [--render-gaps] [--packet-out] [--backfill] [--draft-out] [--b-gate-audit] [--policy-ref] [--stop-at] [--json]",
-    "basis": "argparse-reconstructed"
-   }
+   "selftest_token_face": true
   },
   {
    "name": "pushci.py",
@@ -9073,15 +9159,15 @@
   },
   {
    "name": "qed_cost_lint.py",
-   "bytes": 10003,
-   "sha256": "976028cf8bf6b2d5bccbfab78ce1e79d435956e276089bd98f600d15c30d6c55",
-   "lines": 238,
+   "bytes": 10084,
+   "sha256": "37a0ccc98635d1616d5d4bfcd12c73b8793eadd6fed460c919e383e04d052341",
+   "lines": 241,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 22,
-    "head": "qed_cost_lint.py - candidate Qed-cost lint over source blocks (rocqwash tools/).\nPurpose.  The v1 candidate face of the Qed-cost design volume\n  (docs/qed-cost-lint-design-20261126.md): every Proof..Qed block is\n  measured (line count, closing tactic, fast-closure classification) and\n  long non-fast blocks surface as \"candidate\" rows - the source face of\n  the three-source design (source candidates + glob span + coqc -time\n  logs; only the log face can judge, the source face only nominates).\n  Known blind spot recorded in the design: the kernel slow-path grind\n  (unfold chains) is invisible to"
+    "lines": 25,
+    "head": "qed_cost_lint.py - candidate Qed-cost lint over source blocks (rocqwash tools/).\nPurpose.  The v1 candidate face of the Qed-cost design volume\n  (`docs/qed-cost-lint-design-20261126.md`): every Proof..Qed block is\n  measured (line count, closing tactic, fast-closure classification) and\n  long non-fast blocks surface as \"candidate\" rows - the source face of\n  the three-source design (source candidates + glob span + coqc -time\n  logs; only the log face can judge, the source face only nominates).\n  Known blind spot recorded in the design: the kernel slow-path grind\n  (unfold chains) is invisible "
    },
    "argparse": {
     "imported": true,
@@ -9109,7 +9195,11 @@
       "flags": [
        "--threshold"
       ],
-      "kwargs": {}
+      "kwargs": {
+       "type": "<dynamic>",
+       "default": "<dynamic>",
+       "help": "<dynamic>"
+      }
      },
      {
       "flags": [
@@ -9134,10 +9224,10 @@
     "positionals": [],
     "optionals": [
      "--file",
-     "--gate",
-     "--json",
+     "--tree",
      "--threshold",
-     "--tree"
+     "--gate",
+     "--json"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -9151,13 +9241,12 @@
      "json",
      "os",
      "re",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -9174,20 +9263,20 @@
     "markers": [
      {
       "kind": "coq_rocq",
-      "count": 3,
+      "count": 1,
       "samples": [
-       "rocqwash",
-       "coqc"
+       "c"
       ]
      }
-    ]
+    ],
+    "needs_special_environment": true
    },
-   "selftest_flag": false,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/qed_cost_lint.py [--file] [--tree] [--threshold] [--gate] [--json]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": false,
+   "selftest_token_face": true
   },
   {
    "name": "red_dispatch.py",
@@ -10578,15 +10667,15 @@
   },
   {
    "name": "repair_scope.py",
-   "bytes": 85355,
-   "sha256": "db77c53a04749cc2ce0048ca9968e9bc11a26eacaf08c345e37db2007f59151d",
-   "lines": 1982,
+   "bytes": 88705,
+   "sha256": "931454d2a126f99b9ef5bf9496e00a234f87a0f1e6e509af9b3bbfa1f8eae492",
+   "lines": 2059,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 29,
-    "head": "repair_scope.py - shared exclusion roster for the repair apply faces.\n\nPurpose.  One source of truth for the faces a repair class never\n  targets: the frozen ledger rows (LEDGER8 and CHECKERS read at runtime\n  from certify/frozen8.py), the append-only ledger document, and the\n  frozen directory families.  The E2 repair classes and the\n  jargon_apply frozen-exclusion face import these providers; each class\n  appends its own provider below the append-zone marker with a\n  read-merge-write edit, never a whole-file rewrite, so sibling classes\n  are never lost and a repeated append stays a no-op.\n\nI"
+    "lines": 27,
+    "head": "repair_scope.py - shared exclusion roster for the repair apply faces.\n\nPurpose.  One source of truth for the faces a repair class never\n  targets: the frozen ledger rows (LEDGER8 and CHECKERS read at runtime\n  from certify/frozen8.py), the append-only ledger document, the\n  governing documents (constitution tier, prefix-matched under docs/),\n  and the frozen directory families.  Consumers edit by appending,\n  never by a whole-file rewrite.\n\nInterface.  frozen8_ledger / frozen8_checkers / ledger_doc /\n  exclusion_roster / full_frozen_files / governing_doc_faces\n  (repo_root), dir_family_exclusi"
    },
    "argparse": {
     "imported": true,
@@ -11011,7 +11100,7 @@
     "head": "repo_sync_status.py - local repository sync offset reader (rocqwash tools/).\nPurpose.  One read-only offset measurement of the working repository against\n  the last fetched remote main ref: how many commits the local HEAD is ahead\n  of and behind `refs/remotes/origin/main`, whether the two agree, and the\n  HEAD/tag identity of the measured tree - the staleness face a remote\n  consumer needs before trusting this checkout's answers.  Every field is a\n  `{value, basis}` pair; a measurement that cannot be taken is exit 9 with\n  the reason, never a guessed zero.\nInterface.  `python -I tools/repo_sy"
    },
    "argparse": {
-    "imported": false,
+    "imported": true,
     "parser_descriptions": [],
     "add_argument": [
      {
@@ -11036,8 +11125,8 @@
     ],
     "positionals": [],
     "optionals": [
-     "--json",
-     "--repo"
+     "--repo",
+     "--json"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -11045,8 +11134,7 @@
    },
    "usage_face": [],
    "imports": {
-    "modules": [],
-    "third_party": [
+    "modules": [
      "argparse",
      "json",
      "os",
@@ -11055,6 +11143,7 @@
      "sys",
      "tempfile"
     ],
+    "third_party": [],
     "local": [],
     "guarded_conditional": []
    },
@@ -11063,47 +11152,35 @@
     "adjacent_imports": [],
     "literal_face": [],
     "subprocess_bridge_suspect": false,
-    "zero_network": true,
+    "zero_network": false,
     "git_subprocess_network_face": {
      "present": true,
      "tokens": [
-      "git",
-      "git call",
-      "git describe",
-      "git init",
-      "git rev-list",
-      "git rev-parse"
+      "push"
      ]
     }
    },
    "skip_face": {
-    "markers": [
-     {
-      "kind": "coq_rocq",
-      "count": 3,
-      "samples": [
-       "rocqwash"
-      ]
-     }
-    ]
+    "markers": [],
+    "needs_special_environment": false
+   },
+   "invocation": {
+    "form": "python tools/repo_sync_status.py [--repo] [--json]",
+    "basis": "argparse-reconstructed"
    },
    "selftest_flag": false,
-   "selftest_token_face": true,
-   "invocation": {
-    "form": "Interface.  `python -I tools/repo_sync_status.py [--repo DIR] [--json OUT] |",
-    "basis": "docstring-interface"
-   }
+   "selftest_token_face": true
   },
   {
    "name": "require_rewire.py",
-   "bytes": 18721,
-   "sha256": "acf97e4c12e9c53046914823e0a5c32942850df148a42afc3ca6a2552e8c9758",
-   "lines": 411,
+   "bytes": 19188,
+   "sha256": "5fb183b2a50cb1a4e72b8bec4526bc78aeba68ad3df7a254dce33313704c2423",
+   "lines": 419,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 29,
+    "lines": 27,
     "head": "require_rewire.py - module-retirement rewiring orchestrator (rocqwash tools/).\nPurpose.  The v1 orchestrator face of the external-evaluation gap\n  \"Require Export retirement/rewiring\": given a retirement plan (module M\n  retires onto successor S), scan a .v tree for every Require face that\n  references M (the three wash_shape-anchored line shapes: From Stdlib /\n  From <dir> / bare, each with optional Import/Export), classify Import vs\n  Export per consumer, and emit a wash_engine-compatible patch ledger\n  (tag/old/new/expect, the exact-string count-asserted form) that rewrites\n  every referenc"
    },
    "argparse": {
@@ -11173,13 +11250,13 @@
     ],
     "positionals": [],
     "optionals": [
-     "--out",
-     "--plan",
-     "--retire",
-     "--selftest",
-     "--successor",
      "--tree",
-     "--verify"
+     "--retire",
+     "--successor",
+     "--plan",
+     "--verify",
+     "--out",
+     "--selftest"
     ],
     "subcommands": [],
     "has_subparsers": false,
@@ -11193,15 +11270,14 @@
      "json",
      "os",
      "re",
+     "shutil",
      "subprocess",
-     "sys"
+     "sys",
+     "tempfile"
     ],
     "third_party": [],
     "local": [],
-    "guarded_conditional": [
-     "shutil",
-     "tempfile"
-    ]
+    "guarded_conditional": []
    },
    "network": {
     "transport_imports": [],
@@ -11215,34 +11291,27 @@
     }
    },
    "skip_face": {
-    "markers": [
-     {
-      "kind": "coq_rocq",
-      "count": 2,
-      "samples": [
-       "rocqwash"
-      ]
-     }
-    ]
+    "markers": [],
+    "needs_special_environment": false
    },
-   "selftest_flag": true,
-   "selftest_token_face": true,
    "invocation": {
     "form": "python tools/require_rewire.py [--tree] [--retire] [--successor] [--plan] [--verify] [--out] [--selftest]",
     "basis": "argparse-reconstructed"
-   }
+   },
+   "selftest_flag": true,
+   "selftest_token_face": true
   },
   {
    "name": "roster_resync.py",
-   "bytes": 27142,
-   "sha256": "16dea8ebaad6eb4cb5a5b0abafb1af1dca13028327bfe6b913e08ccabb9f781e",
-   "lines": 619,
+   "bytes": 27595,
+   "sha256": "130a733d75d0c57e9a00ab96bb8ba4ff597e387aa4eab7c197f564401b1e7b29",
+   "lines": 624,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 35,
-    "head": "roster_resync.py: roster count drift guard, one-way recount and sync (rocqwash tools/; E2 repair class 2).\n\nPurpose.  The suite roster (the CASES block of tests/run_tests.sh) is the\n  only count authority.  This guard recounts the roster, then rewrites\n  every drifted count line in tests/README.md and README.md to the roster\n  value, using the four count-line shapes imported from doc_lint so the\n  shapes can never diverge from the doc_lint oracle.  One-way: roster ->\n  docs; the roster file is never written.  Dry-run by default; --apply is\n  the only write face; every repaired line appends one"
+    "lines": 22,
+    "head": "roster_resync.py: roster count drift guard, one-way recount and sync (rocqwash tools/; E2 repair class 2).\nPurpose.  The suite roster (the CASES block of tests/run_tests.sh) is the\n  only count authority.  This guard recounts the roster, then rewrites\n  every drifted count line in tests/README.md and README.md to the roster\n  value, using the four count-line shapes imported from doc_lint so the\n  shapes can never diverge from the doc_lint oracle.  One-way: roster ->\n  docs; the roster file is never written.  Dry-run by default; --apply is\n  the only write face.  The ledger, exclusion-gate, and"
    },
    "argparse": {
     "imported": true,
@@ -11577,15 +11646,15 @@
   },
   {
    "name": "scheduler_lite.py",
-   "bytes": 29088,
-   "sha256": "484eb16a8e20303285b2a3b240455039f33d815508a138cbe1029a2acde2046b",
-   "lines": 695,
+   "bytes": 44304,
+   "sha256": "e0abea8a27718cb17a1c3e2d9469aec7ed531e5d027ee57cf4266faef03e419b",
+   "lines": 988,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 26,
-    "head": "scheduler_lite.py - TODO-SEAT threshold trigger face, jargon tier-B auto gear.\n\nPurpose.  The lite scheduler of recursive batch 3 (ticket X2): watches the\n  TODO-SEAT gap account (gap feed ledger plus vacgen report directory,\n  aggregated by tools/gap_cluster.py) and the round cadence\n  (docs/round-ledger.jsonl), and decides whether a jargon-class auto round\n  is due under the tier-B auto gear (autonomy.json mode auto, admitted\n  roster docs/round-state.json).  Ignition stays behind the EF all-green\n  marker gate; the face plans only and never fires (dry-run by design).\nInterface.  `py -I tool"
+    "lines": 29,
+    "head": "scheduler_lite.py - TODO-SEAT threshold trigger face, jargon tier-B auto gear.\n\nPurpose.  Watches the TODO-SEAT gap account (tools/gap_cluster.py\n  aggregation) and the round cadence, and decides whether a jargon-class\n  auto round is due under the tier-B auto gear (autonomy.json mode auto,\n  roster docs/round-state.json).  Ratchet ticket B: consumes\n  rounds.approval_rate_auto from docs/scheduling-feedback.json (the\n  sibling learning_feedback writer); below 0.5 the round interval\n  doubles, 0.5 and up keeps the measured cadence; the applied influence\n  rides the plan document (schedulingInpu"
    },
    "argparse": {
     "imported": true,
@@ -11661,6 +11730,16 @@
      },
      {
       "flags": [
+       "--feedback"
+      ],
+      "kwargs": {
+       "default": null,
+       "metavar": "PATH",
+       "help": "scheduling feedback document (default docs/scheduling-feedback.json; the standing approval-rate input the cadence consumes)"
+      }
+     },
+     {
+      "flags": [
        "--ef-marker"
       ],
       "kwargs": {
@@ -11730,6 +11809,7 @@
      "--rounds",
      "--autonomy",
      "--state",
+     "--feedback",
      "--ef-marker",
      "--threshold",
      "--interval-seconds",
@@ -11783,7 +11863,7 @@
     "needs_special_environment": true
    },
    "invocation": {
-    "form": "python tools/scheduler_lite.py <command> [--gap-ledger] [--reports] [--rounds] [--autonomy] [--state] [--ef-marker] [--threshold] [--interval-seconds] [--now-utc] [--out] [--json]",
+    "form": "python tools/scheduler_lite.py <command> [--gap-ledger] [--reports] [--rounds] [--autonomy] [--state] [--feedback] [--ef-marker] [--threshold] [--interval-seconds] [--now-utc] [--out] [--json]",
     "basis": "argparse-reconstructed"
    },
    "selftest_flag": false,
@@ -11928,15 +12008,15 @@
   },
   {
    "name": "selfevolve_round.py",
-   "bytes": 31385,
-   "sha256": "432298327dd81f8fd8d6c7cf86f07cf6be34c2fcb6a3fd805c435ca3c7dc37fe",
-   "lines": 732,
+   "bytes": 37199,
+   "sha256": "175a81727401db4fb9de50fa7d9b0781b431c809b134ae2ba43731db6ba06a2f",
+   "lines": 870,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
     "lines": 29,
-    "head": "selfevolve_round.py - one deterministic mechanical round (cron face).\nPurpose.  One mechanical round: census -> apply -> verify (py_compile /\n  bash -n gates, norm_lint / doc_lint advisory) -> auto_round commit ->\n  push -> route the CI judge (R13 sub-face 4).  Frozen faces stay\n  excluded by jargon_apply; zero fixes = no-op pass; residue != 0 =\n  fail-loud red.  --pin-repair (A-batch leg, before census, never\n  fatal) plans the seed pins (tools/pin_repair.py --plan): no drift =\n  clean skip; absent pins = hosted structural blind (one ledger row,\n  no commit); drift = --apply + an independent "
+    "head": "selfevolve_round.py - one deterministic mechanical round (cron face).\nPurpose.  The scheduler_lite plan face decides the verdict gate (quiet\n  or blocked = a loud data skip, exit 0; due = the round fires and the\n  plan rides the commit as the scheduling_input trace; a plan-face\n  failure = loud fail-open, unenforced, no trace), then census ->\n  apply -> verify (py_compile / bash -n gates, norm_lint / doc_lint\n  advisory) -> auto_round commit -> push -> route the CI judge (R13\n  sub-face 4).  Frozen faces stay excluded by jargon_apply; zero fixes\n  = no-op pass; residue != 0 = fail-loud red.  -"
    },
    "argparse": {
     "imported": true,
@@ -12234,15 +12314,15 @@
   },
   {
    "name": "statement_identity.py",
-   "bytes": 48926,
-   "sha256": "045f59f40ccc353658d7e37f6c88ad9898ea2d5c15d47c24cbb6cc689722e613",
-   "lines": 1114,
+   "bytes": 49469,
+   "sha256": "754ac23080b3bee37f2cd67a0866269794692d2b51534a9bc5cc603f83379752",
+   "lines": 1122,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 28,
-    "head": "statement_identity.py - challenge<->proven two-face identity prober\n(the encoding audit-line generation-3/4 method: does the proven thing\nequal the claimed thing?).\n\nPurpose.  Take a claimed face (challenge-side statement file) and a proven\n  face (the repo's certified counterpart), enumerate both statement faces\n  (line-start theorem/lemma/def vernaculars over comment/string-masked\n  text, the frozen sibling regex face), normalize them for matching\n  (whitespace collapse, declared-name placeholder, binder identifiers\n  replaced with appearance-order placeholders, operators/head symbols\n  kept"
+    "lines": 27,
+    "head": "statement_identity.py - challenge<->proven two-face identity prober\n(the encoding audit-line generation-3/4 method).\nPurpose.  Take a claimed face (challenge-side statement file) and a proven\n  face (the repo's certified counterpart), enumerate both statement faces\n  (line-start theorem/lemma/def vernaculars over comment/string-masked\n  text), normalize them for matching (whitespace collapse, declared-name\n  placeholder, binder identifiers replaced with appearance-order\n  placeholders, operators/head symbols kept), and answer the identity\n  question mechanically at the statement face: an ident"
    },
    "argparse": {
     "imported": true,
@@ -12915,15 +12995,15 @@
   },
   {
    "name": "tree_audit.py",
-   "bytes": 57340,
-   "sha256": "afb568ebfe013f36a1a12531dfc366af52867ed182e25b37205d6d02ba2896eb",
-   "lines": 1131,
+   "bytes": 57946,
+   "sha256": "edf20ef854b4ea1af5c6a49bbe9048bf3fe0710ac774164e98deb0a4a584f8ae",
+   "lines": 1144,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 71,
-    "head": "tree_audit.py - read-only tree health audit over .lean/.v source trees.\n\nPurpose.  One JSON-line census of a source tree: file/byte/line totals (lines\n  and non-empty lines), declaration counts split into thm and defFam across\n  two per-suffix grammar faces (Lean lowercase keywords in .lean, Rocq\n  capitalized vernacular in .v) with decls as their combined total and\n  grammar_faces carrying the per-grammar sub-counts, an unsound-feature sweep\n  (sorry, sorryAx, axiom, opaque, native_decide, unsafe, implemented_by,\n  extern, ofReduceBool), a trust_surface sweep of the platform blind-spot\n  swit"
+    "lines": 27,
+    "head": "tree_audit.py - read-only tree health audit over .lean/.v source trees.\nPurpose.  One JSON-line census of a source tree: file/byte/line totals,\n  declaration counts split thm/defFam across two per-suffix grammar faces\n  (Lean lowercase in .lean, Rocq vernacular in .v), an unsound-feature\n  sweep, a trust_surface sweep of the platform blind-spot switches, and\n  the comment, per-directory, largest-file, and import-root tables.\n  Every counter travels as {\"value\": N, \"basis\": rule} and counting is\n  byte-literal (comments and strings count); the sweep tables, field\n  list, and shape contract live"
    },
    "argparse": {
     "imported": true,
@@ -13028,8 +13108,8 @@
   },
   {
    "name": "unclog.py",
-   "bytes": 103208,
-   "sha256": "0bb3fdfc742d38fd6c55935fb3e6b00bec7ff7dda44f855a5c82898ba94428c4",
+   "bytes": 103272,
+   "sha256": "89e376fa4b1b73817655ecd0f04301af62911232b91927a372c9e22e87681dd5",
    "lines": 1943,
    "underscore_prefix": false,
    "has_main_guard": true,
@@ -13699,15 +13779,15 @@
   },
   {
    "name": "vacgen.py",
-   "bytes": 210213,
-   "sha256": "2295217b3cb03688043cf2fc5a63fc4591a8c52a701c9b5f24c2415f37dc991d",
-   "lines": 4372,
+   "bytes": 211013,
+   "sha256": "be1dbdc724d830fb758db5bfdfc84af21e8b9cf5361868320e93dd3459c20fd8",
+   "lines": 4388,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 50,
-    "head": "vacgen.py (v2) - vacuity probe skeleton generator with shape recognition (four-layer engine, taxonomy-as-data).\n\nPurpose.\n    Cast the four-account vacuity probe skeleton directory for a Lean statement-face file (cast mode, v1 CLI face\n    preserved verbatim) and run a zero-compile coverage preflight over a census-qualified file set\n    (--preflight-all, difficulty map).  v2 layers: L1 premise decomposer (three-segment split, file-scope\n    `variable` / instance-binder G1 fix), L2 taxonomy lookup (rows in taxonomy.json; zero premise-family knowledge\n    in-engine), L3 confidence scoring with h"
+    "lines": 29,
+    "head": "vacgen.py (v2) - vacuity probe skeleton generator with shape recognition (four-layer engine, taxonomy-as-data).\nPurpose.  Cast the four-account vacuity probe skeleton directory for a\n    Lean statement-face file (cast mode, v1 CLI face preserved verbatim)\n    and run a zero-compile coverage preflight over a census-qualified\n    file set (--preflight-all, difficulty map).  v2 layers: L1 premise\n    decomposer, L2 taxonomy lookup (zero premise-family knowledge\n    in-engine), L3 confidence scoring with honest TODO-SEAT degradation\n    (counted, never silent), L4 harness modes; the layer detail i"
    },
    "argparse": {
     "imported": true,
@@ -14010,7 +14090,7 @@
     "markers": [
      {
       "kind": "lean_lake_mathlib",
-      "count": 88,
+      "count": 89,
       "samples": [
        ".lean",
        "Lean",
@@ -14039,15 +14119,15 @@
   },
   {
    "name": "vacgen_coq.py",
-   "bytes": 68194,
-   "sha256": "e7d5d1d5a215ba44298947bbf3e014c43fe0969e24f75607bde9b5e02eabbfef",
-   "lines": 1530,
+   "bytes": 68062,
+   "sha256": "88d4b25485da946a02ad8c3a9f355697b6d47ceb46b0877afd85bbd884ae95a7",
+   "lines": 1527,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 58,
-    "head": "vacgen_coq.py (v0.1) - Rocq statement-face coverage prober with shape recognition (four-layer engine, taxonomy-as-data).\n\nPurpose.\n    The Coq-side sibling of tools/vacgen.py (ticket 14 wave 1; Rocq domain support).\n    Wave 1 is a coverage/recognition face only - it enumerates the audited repo's\n    own Rocq statement faces (*.v), splits each statement into its premise and\n    conclusion faces, classifies every face against a data-driven taxonomy table\n    (taxonomy-coq.json; zero family knowledge in-engine), and reports the Coq-L3\n    coverage (recognized premises + conclusions / total) per "
+    "lines": 29,
+    "head": "vacgen_coq.py (v0.1) - Rocq statement-face coverage prober with shape recognition (four-layer engine, taxonomy-as-data).\nPurpose.  The Coq-side sibling of tools/vacgen.py (ticket 14 work stream\n    1; Rocq domain support).  Wave 1 is a coverage/recognition face only:\n    it enumerates the audited repo's own Rocq statement faces (*.v),\n    splits each statement into premise and conclusion faces, classifies\n    every face against the data-driven taxonomy table (taxonomy-coq.json;\n    zero family knowledge in-engine), and reports the Coq-L3 coverage per\n    statement and per batch, with honest TO"
    },
    "argparse": {
     "imported": true,
@@ -14149,7 +14229,7 @@
     "markers": [
      {
       "kind": "lean_lake_mathlib",
-      "count": 5,
+      "count": 4,
       "samples": [
        "Lean"
       ]
@@ -14296,15 +14376,15 @@
   },
   {
    "name": "wash_shape.py",
-   "bytes": 123851,
-   "sha256": "4618088ef2696b8bbecf1665c5a8994de29df684b8767c8be4ded23e78c2743a",
-   "lines": 2521,
+   "bytes": 122719,
+   "sha256": "9fc1ac87d4c3f481876a855270b1d090d48b05b146877ac80944cd7210c5ffea",
+   "lines": 2501,
    "underscore_prefix": false,
    "has_main_guard": true,
    "docstring": {
     "present": true,
-    "lines": 63,
-    "head": "wash_shape.py: shape-normalizing tool, canonical seven-wash pipeline (rocqwash tools/).\n\nPurpose.  Applies the canonical wash pipeline to every target file in\n  order (each wash selectable via --only; per-wash contract in the\n  extended comment block below): 1 lexical (gate4 word-face findings\n  exchanged through the `wash/comment_pack.json` flag_words table,\n  applied by `wash/comment_sweep.py --apply`; findings without a rewrite\n  entry are reported as plan-miss, never synthesized), 2 token\n  (`scan/scan_v4_token.py` survey + `wash/cure_applier.py` dry run, then\n  --apply; the cure engine re"
+    "lines": 29,
+    "head": "wash_shape.py: shape-normalizing tool, canonical seven-wash pipeline (rocqwash tools/).\nPurpose.  Applies the canonical wash pipeline to every target file in\n  order (each wash selectable via --only): 1 lexical, 2 token, 3 header,\n  4 eol, 5 anchor, 6 jargon, 7 ai-flavor (advisory); per-wash contracts\n  (engines, rewrite faces, gate semantics) in the contract block below.\n  Two phases: plan (zero writes; per-wash {kind,action,status,detail} list plus stats) then --apply (execute\n  would-fix items, re-run all washes, verdict shaped only when the\n  rescan is fully clean).  verdict: clean | shape"
    },
    "argparse": {
     "imported": true,

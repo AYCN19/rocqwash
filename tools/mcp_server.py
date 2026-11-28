@@ -4,7 +4,7 @@ Purpose.  Expose the repository tool capability surface over the Model
   dispatcher: the newline-delimited JSON-RPC 2.0 stdio face, and the
   --http face (POST application/json on /mcp, streamable-style
   request/response; Python stdlib http.server, zero new dependencies).
-  58 registered capabilities; default deny for the network and heavy
+  64 registered capabilities; default deny for the network and heavy
   capabilities, credential zero contact, per-call timeout.
 Interface.  `python -I mcp_server.py [--stdio] [--http PORT [--http-host HOST]]
   [--require-fresh] [--selftest]`; the flag gate runs before any service
@@ -18,7 +18,7 @@ Dependencies.  Python 3 standard library only (argparse, hashlib
   [selftest digest], http.client [selftest smoke only], http.server,
   json, os, subprocess, sys, threading); registered CLIs resolve under
   ROCWASH_HOME.
-Evidence.  tests/t_mcp_face.py asserts the 58-name roster and the wire
+Evidence.  tests/t_mcp_face.py asserts the 64-name roster and the wire
   contract; --selftest self-proofs the frozen interface-shape and
   dispatcher round-trip vectors (initialize with the repository version
   block, tools/list, one tools/call shape, the require-fresh refusal),
@@ -117,7 +117,15 @@ HTTP_MAX_BODY_BYTES = 32 * 1024 * 1024
 # the initialize repository block hang their contracts on this
 # measurement); a roster change re-freezes this value and
 # EXPECTED_TOOLS in tests/t_mcp_face.py in the same round.
-SELFTEST_ROSTER_COUNT = 58
+# The skills/experience/memory builtin read-face registration increment
+# (six faces, all zero-network, all ungated) lands the third spec kind
+# "builtin" next to the two standing kinds cli/file: in-server read faces
+# over the in-repo skills index, the experience index, and the memory
+# root (env ROCQWASH_MEMORY_ROOT, else tests/fixtures/memory), served
+# in-process by the shared dispatcher, every payload passing the
+# serve-time credential scan (a hit is the typed CREDENTIAL-SCAN-REFUSAL
+# error result).
+SELFTEST_ROSTER_COUNT = 64
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -138,6 +146,453 @@ def _object_schema(properties, required=()):
         "required": list(required),
         "additionalProperties": False,
     }
+
+
+# ---- the skills/experience/memory builtin read-face registration
+# increment.  Six zero-network read faces served in-process by the shared
+# dispatcher (spec kind "builtin": no subprocess, no argv build, no gate;
+# the closed-schema argument guard and the home gate stay shared).  A
+# serve-time credential scan rides every builtin face payload: a hit
+# raises the typed SensitiveContentError and the tools/call path converts
+# it into the typed CREDENTIAL-SCAN-REFUSAL error result; the payload
+# itself never reaches the wire.
+
+MEMORY_ROOT_ENV = "ROCQWASH_MEMORY_ROOT"
+# The frozen scan token set: the credential value shapes the serve-time
+# scan refuses on sight (GitHub classic and fine-grained PAT heads, a PEM
+# private-key head, and the two key=value assignment forms).  These
+# literals are the scan's own definitions, not credentials.
+CREDENTIAL_SCAN_TOKENS = ("ghp_", "github_pat_", "PRIVATE KEY", "password=", "api_key=")
+
+
+class SensitiveContentError(Exception):
+    """Typed refusal: the serve-time credential scan hit a credential
+    value shape inside a builtin face payload.  The tools/call path turns
+    it into the typed CREDENTIAL-SCAN-REFUSAL error result; the payload
+    never reaches the wire."""
+
+    def __init__(self, hits):
+        super(SensitiveContentError, self).__init__(", ".join(hits))
+        self.hits = list(hits)
+
+
+def _scan_refusal_text(hits):
+    """The typed refusal body: it names the hit token shapes, never the
+    payload that carried them."""
+    return (
+        "CREDENTIAL-SCAN-REFUSAL: this read face's payload matched credential "
+        "value shapes ({0}); the content is refused and is not returned. "
+        "Remove the credential from the source face, then retry."
+    ).format(", ".join(hits))
+
+
+def _credential_scan_or_refuse(text):
+    """Serve-time desensitization scan over a builtin face payload: any
+    frozen token hit raises SensitiveContentError; a clean payload passes
+    through unchanged."""
+    hits = [token for token in CREDENTIAL_SCAN_TOKENS if token in text]
+    if hits:
+        raise SensitiveContentError(hits)
+    return text
+
+
+def _require_bare_segment(arg_name, value):
+    """Refuse any wire-supplied name/id that is not a single path segment
+    (no separators, no drive colon, no dot segments): the read cannot
+    traverse out of its base directory."""
+    invalid = (
+        not value
+        or "/" in value
+        or "\\" in value
+        or ":" in value
+        or value in (".", "..")
+        or "\x00" in value
+    )
+    if invalid:
+        raise InvalidParams(
+            "Invalid params: argument '{0}' must be a bare single path "
+            "segment".format(arg_name)
+        )
+
+
+def _builtin_read_or_none(path):
+    """One UTF-8 read for a builtin face; OSError returns None so the
+    caller answers a fail-loud execution result, never a traceback and
+    never a guessed empty read."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def _fm_scalar(value):
+    """One frontmatter scalar: strip one pair of matching quotes."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def _parse_frontmatter(text):
+    """Hand-rolled frontmatter reader for memory cards (stdlib only, no
+    yaml dependency): a leading '---' block of 'key: value' scalars plus
+    a nested 'metadata:' mapping; the '>' and '|' block-scalar indicators
+    (with or without '-') fold their more-indented following lines.
+    Returns (mapping, body_text); a card without a well-formed block
+    yields ({}, text) and the caller degrades honestly."""
+    if not text.startswith("---"):
+        return {}, text
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, text
+    mapping = {}
+    nested = None
+    for i in range(1, len(lines)):
+        stripped = lines[i].strip()
+        if stripped == "---":
+            return mapping, "\n".join(lines[i + 1:])
+        if not stripped:
+            continue
+        if lines[i][:1] in (" ", "\t"):
+            if nested is not None and ":" in stripped:
+                key, _, value = stripped.partition(":")
+                nested[key.strip()] = _fm_scalar(value.strip())
+            continue
+        if ":" not in stripped:
+            continue
+        key, _, value = stripped.partition(":")
+        key = key.strip()
+        value = value.strip()
+        if value in (">", ">-", "|", "|-"):
+            block = []
+            j = i + 1
+            while j < len(lines) and lines[j][:1] in (" ", "\t"):
+                block.append(lines[j].strip())
+                j += 1
+            sep = "\n" if value in ("|", "|-") else " "
+            mapping[key] = sep.join(block)
+            nested = None
+            continue
+        if value == "":
+            mapping[key] = {}
+            nested = mapping[key]
+            continue
+        mapping[key] = _fm_scalar(value)
+        nested = None
+    return mapping, ""
+
+
+def _memory_root(home):
+    """The memory root as (path, basis): the ROCQWASH_MEMORY_ROOT
+    environment variable when set, else the in-repo fixture root
+    tests/fixtures/memory (the CI-testable default); the live memory root
+    is served by pointing the variable at a CLI memories project memory
+    directory."""
+    raw = os.environ.get(MEMORY_ROOT_ENV, "")
+    if raw:
+        return raw, "environment variable {0}".format(MEMORY_ROOT_ENV)
+    return (
+        os.path.join(home, "tests", "fixtures", "memory"),
+        "default in-repo fixture root (set {0} to serve a live memory root)".format(
+            MEMORY_ROOT_ENV
+        ),
+    )
+
+
+def _load_index(msg_id, face, rel_parts):
+    """Read and parse one in-repo index JSON for a builtin face; returns
+    (entries, None) on success or (None, fail-loud error result)."""
+    home = os.environ.get(HOME_ENV, "")
+    path = os.path.join(home, *rel_parts)
+    raw = _builtin_read_or_none(path)
+    if raw is None:
+        return None, _tool_result(
+            msg_id,
+            "capability '{0}': index not found: {1}".format(face, path),
+            True,
+        )
+    try:
+        entries = json.loads(raw).get("entries")
+    except ValueError as exc:
+        return None, _tool_result(
+            msg_id,
+            "capability '{0}': index unreadable: {1} ({2})".format(face, path, exc),
+            True,
+        )
+    if not isinstance(entries, list):
+        return None, _tool_result(
+            msg_id,
+            "capability '{0}': index unreadable: {1} (entries is not a list)".format(
+                face, path
+            ),
+            True,
+        )
+    return entries, None
+
+
+def _face_skills_list(msg_id, arguments):
+    """skills_list: the skill roster at progressive disclosure - per skill
+    the name and its two one-line summaries verbatim from the index,
+    never a body; the index is cross-checked against the skills/
+    directory, every mismatch counted loud in the payload."""
+    del arguments  # the closed schema carries no parameters on this face
+    entries, err = _load_index(msg_id, "skills_list", ("skills", "_index.json"))
+    if err is not None:
+        return err
+    home = os.environ.get(HOME_ENV, "")
+    skills_dir = os.path.join(home, "skills")
+    try:
+        disk = set(
+            name
+            for name in os.listdir(skills_dir)
+            if os.path.isfile(os.path.join(skills_dir, name, "SKILL.md"))
+        )
+    except OSError as exc:
+        return _tool_result(
+            msg_id,
+            "capability 'skills_list': skills directory unreadable: {0} ({1})".format(
+                skills_dir, exc
+            ),
+            True,
+        )
+    listed = []
+    in_index = set()
+    unparsable = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            unparsable += 1
+            continue
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            unparsable += 1
+            continue
+        in_index.add(name)
+        listed.append(
+            {
+                "name": name,
+                "summaryZh": entry.get("summaryZh", ""),
+                "summaryEn": entry.get("summaryEn", ""),
+            }
+        )
+    payload = {
+        "schema": "rocqwash-skills-list/1",
+        "count": len(listed),
+        "skills": listed,
+        "unparsable_entries": unparsable,
+        "cross_check": {
+            "in_index_missing_on_disk": sorted(in_index - disk),
+            "on_disk_missing_in_index": sorted(disk - in_index),
+        },
+    }
+    return _tool_result(
+        msg_id,
+        _credential_scan_or_refuse(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        ),
+        False,
+    )
+
+
+def _face_skills_get(msg_id, arguments):
+    """skills_get: the full SKILL.md text of one skill by name, resolved
+    inside the skills/ directory only."""
+    name = arguments["name"]
+    _require_bare_segment("name", name)
+    home = os.environ.get(HOME_ENV, "")
+    path = os.path.join(home, "skills", name, "SKILL.md")
+    text = _builtin_read_or_none(path)
+    if text is None:
+        return _tool_result(
+            msg_id,
+            "capability 'skills_get': SKILL.md not found for skill '{0}': {1}".format(
+                name, path
+            ),
+            True,
+        )
+    return _tool_result(msg_id, _credential_scan_or_refuse(text), False)
+
+
+def _face_exp_list(msg_id, arguments):
+    """exp_list: index-level experience card rows with the optional tag
+    and type filters (both optional, AND-composed); a zero-count result
+    is a legal outcome, never an error."""
+    entries, err = _load_index(msg_id, "exp_list", ("experience", "_index.json"))
+    if err is not None:
+        return err
+    tag = arguments.get("tag")
+    ctype = arguments.get("type")
+    rows = []
+    unparsable = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            unparsable += 1
+            continue
+        if tag is not None and tag not in (entry.get("tags") or []):
+            continue
+        if ctype is not None and entry.get("type") != ctype:
+            continue
+        rows.append(entry)
+    payload = {
+        "schema": "rocqwash-exp-list/1",
+        "count": len(rows),
+        "total": len(entries),
+        "filters": {"tag": tag, "type": ctype},
+        "unparsable_entries": unparsable,
+        "entries": rows,
+    }
+    return _tool_result(
+        msg_id,
+        _credential_scan_or_refuse(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        ),
+        False,
+    )
+
+
+def _face_exp_get(msg_id, arguments):
+    """exp_get: the full text of one experience card by id, read at the
+    index entry's path resolved inside the repository root only."""
+    card_id = arguments["id"]
+    entries, err = _load_index(msg_id, "exp_get", ("experience", "_index.json"))
+    if err is not None:
+        return err
+    entry = next(
+        (e for e in entries if isinstance(e, dict) and e.get("id") == card_id),
+        None,
+    )
+    if entry is None:
+        return _tool_result(
+            msg_id,
+            "capability 'exp_get': card id not found in the experience index: "
+            "{0}".format(card_id),
+            True,
+        )
+    rel = entry.get("path")
+    if not isinstance(rel, str) or not rel:
+        return _tool_result(
+            msg_id,
+            "capability 'exp_get': index entry for '{0}' carries no path".format(
+                card_id
+            ),
+            True,
+        )
+    home_abs = os.path.abspath(os.environ.get(HOME_ENV, ""))
+    full = os.path.abspath(os.path.join(home_abs, rel))
+    if full != home_abs and not full.startswith(home_abs + os.sep):
+        return _tool_result(
+            msg_id,
+            "capability 'exp_get': index path escapes the repository root: "
+            "{0}".format(rel),
+            True,
+        )
+    text = _builtin_read_or_none(full)
+    if text is None:
+        return _tool_result(
+            msg_id,
+            "capability 'exp_get': card file not found: {0}".format(full),
+            True,
+        )
+    return _tool_result(msg_id, _credential_scan_or_refuse(text), False)
+
+
+def _face_memory_list(msg_id, arguments):
+    """memory_list: per-card frontmatter summaries only (id, name, type,
+    description) - the privacy boundary: this face never returns a card
+    body; bodies ride memory_get."""
+    del arguments  # the closed schema carries no parameters on this face
+    home = os.environ.get(HOME_ENV, "")
+    root, basis = _memory_root(home)
+    if not os.path.isdir(root):
+        return _tool_result(
+            msg_id,
+            "capability 'memory_list': memory root not found: {0} "
+            "(basis: {1})".format(root, basis),
+            True,
+        )
+    try:
+        names = sorted(os.listdir(root))
+    except OSError as exc:
+        return _tool_result(
+            msg_id,
+            "capability 'memory_list': memory root unreadable: {0} ({1})".format(
+                root, exc
+            ),
+            True,
+        )
+    cards = []
+    unreadable = 0
+    non_card_files = 0
+    for name in names:
+        path = os.path.join(root, name)
+        if not os.path.isfile(path):
+            non_card_files += 1
+            continue
+        if not name.endswith(".md"):
+            non_card_files += 1
+            continue
+        card_id = name[:-3]
+        text = _builtin_read_or_none(path)
+        if text is None:
+            unreadable += 1
+            cards.append(
+                {
+                    "id": card_id,
+                    "name": card_id,
+                    "type": "unknown",
+                    "description": "",
+                    "read": "failed",
+                }
+            )
+            continue
+        mapping, _body = _parse_frontmatter(text)
+        meta = mapping.get("metadata")
+        if not isinstance(meta, dict):
+            meta = {}
+        cards.append(
+            {
+                "id": card_id,
+                "name": mapping.get("name", card_id),
+                "type": meta.get("type", "unknown"),
+                "description": mapping.get("description", ""),
+            }
+        )
+    payload = {
+        "schema": "rocqwash-memory-list/1",
+        "root": root,
+        "root_basis": basis,
+        "count": len(cards),
+        "unreadable_cards": unreadable,
+        "non_card_files": non_card_files,
+        "body_face": "withheld: this list face never returns card bodies; bodies ride memory_get",
+        "cards": cards,
+    }
+    return _tool_result(
+        msg_id,
+        _credential_scan_or_refuse(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        ),
+        False,
+    )
+
+
+def _face_memory_get(msg_id, arguments):
+    """memory_get: the full text of one memory card by id under the
+    memory root, the payload passing the serve-time credential scan
+    before it may reach the wire."""
+    card_id = arguments["id"]
+    _require_bare_segment("id", card_id)
+    home = os.environ.get(HOME_ENV, "")
+    root, basis = _memory_root(home)
+    path = os.path.join(root, card_id + ".md")
+    text = _builtin_read_or_none(path)
+    if text is None:
+        return _tool_result(
+            msg_id,
+            "capability 'memory_get': memory card not found: {0} "
+            "(root basis: {1})".format(path, basis),
+            True,
+        )
+    return _tool_result(msg_id, _credential_scan_or_refuse(text), False)
 
 
 TOOL_SPECS = [
@@ -2407,6 +2862,168 @@ TOOL_SPECS = [
             "block report on demand."
         ),
     },
+    # ---- the skills/experience/memory builtin read-face registration
+    # increment (six faces, kind "builtin": in-server read faces with no
+    # backing CLI, the capability_index/symbiosis_status file-face
+    # precedent; no subprocess, no gate, zero network, zero writes; the
+    # shared argument guard and home gate apply unchanged; every payload
+    # passes the serve-time credential scan, a hit being the typed
+    # CREDENTIAL-SCAN-REFUSAL error result; registration order as listed,
+    # mirrored by EXPECTED_TOOLS in tests/t_mcp_face.py)
+    {
+        "name": "skills_list",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": (),
+        "handler": _face_skills_list,
+        "schema": _object_schema({}),
+        "description": (
+            "List the repository skill roster from skills/_index.json "
+            "cross-checked against the skills/ directory (in-server builtin "
+            "face, kind builtin: no subprocess, no CLI).  Progressive "
+            "disclosure: the payload carries per skill only the name and its "
+            "two one-line summaries (summaryZh/summaryEn verbatim from the "
+            "index), never a body; the full SKILL.md text rides skills_get.  "
+            "The cross_check block reports on-disk skill directories missing "
+            "from the index and indexed skills missing a SKILL.md on disk, "
+            "counted never silent.  Zero network, zero writes, ungated; the "
+            "payload passes the serve-time credential scan and a hit is the "
+            "typed CREDENTIAL-SCAN-REFUSAL error result."
+        ),
+    },
+    {
+        "name": "skills_get",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("name",),
+        "handler": _face_skills_get,
+        "schema": _object_schema(
+            {
+                "name": {"type": "string", "description": "skill directory name; resolves <ROCWASH_HOME>/skills/<name>/SKILL.md"},
+            },
+            required=("name",),
+        ),
+        "description": (
+            "Return the full SKILL.md text of one skill by name (in-server "
+            "builtin face): the file is resolved as "
+            "<ROCWASH_HOME>/skills/<name>/SKILL.md; the name argument must "
+            "be a bare single path segment (no separators, no dot segments; "
+            "the guard refuses anything else) so the read cannot traverse "
+            "out of the skills/ directory.  A missing SKILL.md is a "
+            "fail-loud isError result, never a guess.  Zero network, zero "
+            "writes, ungated; the payload passes the serve-time credential "
+            "scan (a hit is the typed CREDENTIAL-SCAN-REFUSAL error "
+            "result)."
+        ),
+    },
+    {
+        "name": "exp_list",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("tag", "type"),
+        "handler": _face_exp_list,
+        "schema": _object_schema(
+            {
+                "tag": {"type": "string", "description": "optional filter: a card matches when this tag is in its tags list"},
+                "type": {"type": "string", "description": "optional filter: exact match on the card type field"},
+            }
+        ),
+        "description": (
+            "List the experience card index from experience/_index.json "
+            "(in-server builtin face): index-level rows only (the index "
+            "entry shape verbatim: id, titles, tags, type, status, updated, "
+            "path), never a card body; the full card text rides exp_get.  "
+            "Optional filters: tag (a card matches when the tag is in its "
+            "tags list) and type (exact match on the card type); both "
+            "optional, AND-composed, a zero-count result is a legal "
+            "outcome.  Zero network, zero writes, ungated; the payload "
+            "passes the serve-time credential scan (a hit is the typed "
+            "CREDENTIAL-SCAN-REFUSAL error result)."
+        ),
+    },
+    {
+        "name": "exp_get",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("id",),
+        "handler": _face_exp_get,
+        "schema": _object_schema(
+            {
+                "id": {"type": "string", "description": "experience card id, looked up in experience/_index.json"},
+            },
+            required=("id",),
+        ),
+        "description": (
+            "Return the full text of one experience card by id (in-server "
+            "builtin face): the id is looked up in experience/_index.json "
+            "and the card file is read at the entry's path, resolved inside "
+            "the repository root only (a path that escapes the root is a "
+            "fail-loud isError result, never followed).  An unknown id or a "
+            "missing card file is a fail-loud isError result.  Zero "
+            "network, zero writes, ungated; the payload passes the "
+            "serve-time credential scan (a hit is the typed "
+            "CREDENTIAL-SCAN-REFUSAL error result)."
+        ),
+    },
+    {
+        "name": "memory_list",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": (),
+        "handler": _face_memory_list,
+        "schema": _object_schema({}),
+        "description": (
+            "List memory cards with their frontmatter summaries only "
+            "(in-server builtin face).  Memory root: the ROCQWASH_MEMORY_ROOT "
+            "environment variable when set, else the in-repo fixture root "
+            "<ROCWASH_HOME>/tests/fixtures/memory (the CI-testable default); "
+            "the live memory root is served by pointing ROCQWASH_MEMORY_ROOT "
+            "at a CLI memories project memory directory, e.g. "
+            "C:/Users/Live/.zcode/cli/memories/projects/<key>/memory.  "
+            "Privacy boundary: the payload carries per card only id, name, "
+            "type and description from the frontmatter and never a card "
+            "body; bodies ride memory_get.  Zero network, zero writes, "
+            "ungated; the payload passes the serve-time credential scan (a "
+            "hit is the typed CREDENTIAL-SCAN-REFUSAL error result)."
+        ),
+    },
+    {
+        "name": "memory_get",
+        "kind": "builtin",
+        "net_gated": False,
+        "fixed_args": [],
+        "arg_map": (),
+        "params": ("id",),
+        "handler": _face_memory_get,
+        "schema": _object_schema(
+            {
+                "id": {"type": "string", "description": "memory card id (file stem); resolves <memory-root>/<id>.md"},
+            },
+            required=("id",),
+        ),
+        "description": (
+            "Return the full text of one memory card by id (in-server "
+            "builtin face): the card is resolved as <memory-root>/<id>.md "
+            "under the same root as memory_list (ROCQWASH_MEMORY_ROOT, else "
+            "the in-repo fixture root tests/fixtures/memory); the id must "
+            "be a bare single path segment.  Serve-time credential scan: "
+            "the payload is scanned for the frozen token shapes ghp_, "
+            "github_pat_, PRIVATE KEY, password= and api_key= and a hit is "
+            "the typed CREDENTIAL-SCAN-REFUSAL error result (isError true "
+            "naming the hit tokens, the content never returned).  Zero "
+            "network, zero writes, ungated."
+        ),
+    },
 ]
 
 TOOLS_BY_NAME = {spec["name"]: spec for spec in TOOL_SPECS}
@@ -2724,6 +3341,17 @@ def _handle_tools_call(msg_id, params):
             "the rocqwash repository root and restart the server (docs/mcp.md section 4).".format(name, HOME_ENV),
             True,
         )
+    if spec["kind"] == "builtin":
+        # In-server read face (the skills/experience/memory increment): no
+        # subprocess, no argv build; the shared argument guard above
+        # already enforced the closed schema.  The serve-time credential
+        # scan inside the handler raises the typed refusal, which this
+        # path converts into the typed isError result; the payload never
+        # reaches the wire on a hit.
+        try:
+            return spec["handler"](msg_id, arguments)
+        except SensitiveContentError as exc:
+            return _tool_result(msg_id, _scan_refusal_text(exc.hits), True)
     if spec["kind"] == "file":
         path = os.path.join(home, spec["path"])
         if not os.path.isfile(path):
@@ -2835,7 +3463,9 @@ def _selftest():
     registration batch of two: numeric_probe, statement_probes, plus the
     capability-ratchet registration increment of one:
     capability_ratchet, plus the repo-sync registration increment of
-    one: repo_sync_status), the
+    one: repo_sync_status, plus the skills/experience/memory builtin
+    read-face registration increment of six: skills_list, skills_get,
+    exp_list, exp_get, memory_list, memory_get), the
     same freeze discipline as EXPECTED_TOOLS in tests/t_mcp_face.py; a
     roster change re-freezes both.
     """
@@ -2939,13 +3569,26 @@ def _selftest():
                 )
 
     # V4 arg_map/schema sync: every spec's schema property set matches its
-    # arg_map key set one-to-one.  A schema flag with no arg_map row would
-    # be accepted at the guard and then silently dropped from the child
-    # argv; an arg_map row with no schema property would be unreachable
-    # from the wire.  (Micro-ticket face: this vector pins the expanded
-    # vacgen_generate flag table against its schema.)
+    # wire-parameter face one-to-one, per kind.  A cli/file spec pins its
+    # arg_map key set (a schema flag with no arg_map row would be accepted
+    # at the guard and then silently dropped from the child argv; an
+    # arg_map row with no schema property would be unreachable from the
+    # wire).  A builtin spec carries no argv mapping; its params tuple is
+    # the wire face and is pinned the same way (the same sync discipline,
+    # expressed per kind; no spec escapes the one-to-one law).
+    # (Micro-ticket face: this vector pins the expanded vacgen_generate
+    # flag table against its schema.)
     for spec in TOOL_SPECS:
         name = spec["name"]
+        if spec.get("kind") == "builtin":
+            params_keys = sorted(spec.get("params", ()))
+            schema_keys = sorted(spec["schema"]["properties"])
+            check(
+                "V4 params/schema sync {0}".format(name),
+                params_keys == schema_keys,
+                "params {0} != schema properties {1}".format(params_keys, schema_keys),
+            )
+            continue
         arg_keys = sorted(key for key, _flag in spec["arg_map"])
         schema_keys = sorted(spec["schema"]["properties"])
         check(
@@ -3204,6 +3847,37 @@ def _selftest():
                 HTTP_SMOKE_ENV
             )
         )
+
+    # V8 builtin credential-scan vectors (offline, in process, no
+    # filesystem): each frozen token shape is detected as a hit and the
+    # typed refusal carries exactly that token name, never the payload;
+    # a clean payload passes through unchanged (the serve-time scan face
+    # of the skills/experience/memory builtin increment).
+    for token in CREDENTIAL_SCAN_TOKENS:
+        try:
+            _credential_scan_or_refuse("clean prefix " + token + " clean suffix")
+        except SensitiveContentError as exc:
+            check(
+                "V8 scan hit {0}".format(token),
+                exc.hits == [token],
+                "hit set {0!r} != [{1!r}]".format(exc.hits, token),
+            )
+        else:
+            check(
+                "V8 scan hit {0}".format(token),
+                False,
+                "the token shape was not detected",
+            )
+    try:
+        _credential_scan_or_refuse("a clean payload with no credential shape")
+    except SensitiveContentError:
+        check(
+            "V8 scan clean pass-through",
+            False,
+            "a clean payload was refused",
+        )
+    else:
+        check("V8 scan clean pass-through", True)
 
     if failures:
         for line in failures:

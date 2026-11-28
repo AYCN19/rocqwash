@@ -1,0 +1,228 @@
+{
+ "schema": "rocqwash.skills.index/1",
+ "generated": "2026-11-28",
+ "spectrum": {
+  "note": "workorder spectrum is called an eight-lineage map but only seven lineage names are documented (diagnosis/washing/audit/minting/certification/operations/documentation); the eighth name is not documented in the feed and is registered as missing, not guessed",
+  "lineages": [
+   {
+    "lineage": "diagnosis",
+    "zh": "诊断"
+   },
+   {
+    "lineage": "washing",
+    "zh": "洗证"
+   },
+   {
+    "lineage": "audit",
+    "zh": "审计"
+   },
+   {
+    "lineage": "minting",
+    "zh": "铸造"
+   },
+   {
+    "lineage": "certification",
+    "zh": "认证"
+   },
+   {
+    "lineage": "operations",
+    "zh": "运维"
+   },
+   {
+    "lineage": "documentation",
+    "zh": "文档"
+   }
+  ]
+ },
+ "bilingualCanon": "20261128 user order: each SKILL.md keeps its Chinese body as the machine-check carrier surface; descriptionZh carries the account Chinese description verbatim; descriptionEn and the tail EN summary are pure mirrors and never replace the Chinese surface",
+ "entries": [
+  {
+   "name": "coq-toy-replacement",
+   "summaryZh": "对 Rocq/Coq 仓库中的玩具级定理证明判级，并以实质证明体替换；语句面、声明序与 Require 集零改动，不可化处如实标注，验收靠四件机器证据。",
+   "summaryEn": "This skill grades toy-level theorem proofs in a Rocq/Coq repository and replaces them with substantive bodies. Replacement goes through three canonical micro-knife forms while statement text, declaration order, and the Require set stay unchanged. Four irreducible classes are recorded as such instead of being forced into longer proofs. Acceptance rests on four machine-checked evidences, including Print Assumptions output and a byte-level same-text comparison. An environment pitfall table carries the known Rocq 9.1.0 traps.",
+   "governs": [
+    {
+     "lineage": "minting",
+     "zh": "铸造"
+    }
+   ],
+   "governsNote": "seat-judged minting lineage per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "coq-toy-replacement",
+    "accountUpdated": "2026-11-07",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/coq-toy-replacement/SKILL.md"
+  },
+  {
+   "name": "cw-ci-sop",
+   "summaryZh": "ConstructiveWorld CI 认证全流程 SOP：六条验收以判据为先、一切编译套温控包裹、三种标准作业方式、固定的四件套通过判读与覆盖各种非绿结局的排障树。",
+   "summaryEn": "One SOP covers the whole CI certification flow for ConstructiveWorld Coq repositories. Six acceptance items are criteria-first, and a thermal-guard wrapper wraps every compile against machine overheating. Three standard work modes cover local direct compile, trusted-cache verification, and cloud CI. A fixed four-piece pass verdict, a REPL spurious-pass rule, and a fault tree for every non-pass outcome complete the flow.",
+   "governs": [
+    {
+     "lineage": "certification",
+     "zh": "认证"
+    },
+    {
+     "lineage": "diagnosis",
+     "zh": "诊断"
+    }
+   ],
+   "governsNote": "certification primary, diagnosis secondary per repo-skills-candidates.md (CI fault tree)",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-ci-sop",
+    "accountUpdated": "2026-11-25",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-ci-sop/SKILL.md"
+  },
+  {
+   "name": "cw-crossline-assets",
+   "summaryZh": "跨会话共享的资产文档区与三向并集纪律：经验卡先检索后动手、同轮回填索引、勘误以带日期块保留原文；收包并集、回传包复刻、派发方勘误反向修订三个方向合为一套纪律，五项语言检查以登记制豁免。",
+   "summaryEn": "One shared document area carries assets across sessions, future sessions, and dispatchers, with its charter at the area root. Cards are searched before work, deduplicated four ways, backfilled into the index in the same round, and corrected through dated blocks rather than silent retirement. Union discipline runs in three directions: incoming packages merge over the local tree with backups and md5 checks, updated skills and cards are replicated into return packages, and corrections flow back as dated revisions. Five language gates with registration-based exemptions bind deliverable surfaces.",
+   "governs": [
+    {
+     "lineage": "documentation",
+     "zh": "文档"
+    }
+   ],
+   "governsNote": "documentation/asset-governance lineage per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-crossline-assets",
+    "accountUpdated": "2026-11-15",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-crossline-assets/SKILL.md"
+  },
+  {
+   "name": "cw-deep-mining",
+   "summaryZh": "对抗模型默认回避偏置的深挖方法论：难度判定附判定时点与当时基建状态并随基建扩张强制重估，墙判定必附复审条件，判难前先盘点可用杠杆，产出按可及、需突破、真墙三档分级，证据义务逐档递增。",
+   "summaryEn": "A methodology that counters the default avoidance bias when judging difficulty and frontiers. Difficulty verdicts carry their judgment date and the infrastructure state of that moment, and are re-estimated whenever infrastructure grows. Every wall claim carries a re-review trigger or it does not close. An inventory of usable machinery precedes any difficulty judgment, quantitative gaps are measured before they are discussed, and outputs are graded reachable, needs-breakthrough, or true wall with evidence duties rising per tier.",
+   "governs": [],
+   "governsNote": "unmapped: repo-skills-candidates.md excluded this skill from the seven named lineages and the eighth lineage name is not documented in the feed; registered, not guessed",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-deep-mining",
+    "accountUpdated": "2026-10-12",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-deep-mining/SKILL.md"
+  },
+  {
+   "name": "cw-dispatch-protocol",
+   "summaryZh": "多执行单元派发协议：并发墙的全套对策条款，含编译温控节流、网络单飞与退避、单写者锁、切片预算与冻结交割、fail-loud 执行、公理与注释卫生；任务说明默认内嵌六条红线律。",
+   "summaryEn": "Clauses A through V counter concurrency walls when many agents run at once: compiles are throttled behind a thermal guard, network calls run single-flight with backoff, and requests merge or stagger by phase. Execution discipline covers fail loudly, axiom and comment hygiene, retaining hard-gate reds, quotas with full-load rotation, and a single-writer lock protocol. Slice budgets pair with frozen handoff, and every task order embeds the six-item redline law by default. Load it (`cw-dispatch-protocol`) before assigning any agent, writing any task order, or broadcasting any assignment.",
+   "governs": [
+    {
+     "lineage": "operations",
+     "zh": "运维"
+    }
+   ],
+   "governsNote": "operations lineage (agent tasking and scheduling) per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-dispatch-protocol",
+    "accountUpdated": "2026-11-28",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-dispatch-protocol/SKILL.md"
+  },
+  {
+   "name": "cw-paper-sop",
+   "summaryZh": "以已认证代码库为唯一素材源的十段论文构建流水线：挖矿拓扑、选题总纲、逐字总档与判定核验、文献对标、母版铁律、证体核验、三级评审、修订、复审、引用合流与机械终门五查；主张分三档归类，诚实面强制，开放项显式分流。",
+   "summaryEn": "Ten stages turn a certified codebase into a submittable paper: mining topology, topic outline, verbatim archive and verdict verification, literature benchmarking, six master-template laws, proof-body verification, three-tier review, revision, re-review, citation confluence, and a mechanical final gate with five checks. Claims are graded in three tiers, and the honesty face routes open items explicitly instead of hiding them. Literature evidence carries A/B/C confidence tiers, and no-evidence cases are registered rather than padded.",
+   "governs": [
+    {
+     "lineage": "documentation",
+     "zh": "文档"
+    }
+   ],
+   "governsNote": "documentation lineage (paper production) per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-paper-sop",
+    "accountUpdated": "2026-11-12",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-paper-sop/SKILL.md"
+  },
+  {
+   "name": "cw-recursive-sop",
+   "summaryZh": "递归式演进执行 SOP：收尾即取下一票不停环，五类升格拦截禁带病续工，元验证层核查验证器本身，每轮经验同轮回写；附帽控、完成记录、值守选项与 CreateWorkflow 阶段模板。",
+   "summaryEn": "An execution SOP for recursive improvement chains: once a round closes, the next ticket is taken without waiting. Five escalation classes suspend the chain instead of letting it continue in a broken state. A meta-verification layer checks the checkers, and every round writes its lessons back to the canon before the next round starts. Caps, completion records, and optional watchers keep long chains accountable, and a CreateWorkflow phase template ships with the SOP.",
+   "governs": [
+    {
+     "lineage": "operations",
+     "zh": "运维"
+    }
+   ],
+   "governsNote": "seat-judged by M-U16 (recursive-chain execution SOP; not covered by the repo-skills-candidates.md table); account original has no frontmatter, descriptionZh minted from the body here",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-recursive-sop",
+    "accountUpdated": "2026-11-21",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-recursive-sop/SKILL.md"
+  },
+  {
+   "name": "cw-tail-supply",
+   "summaryZh": "库尾模块接口假设批量消解为非平凡供给定理的完整流水线：三条色防重复供给图、墙族速判、面分拣、命名与合并律、沙箱快测、对照实验口径与八坑位库；并含下游消费位点批量清偿的五条律。",
+   "summaryEn": "This methodology dissolves tail-module interface assumptions into substantive supplied theorems through a gated pipeline. It carries four redlines, a three-color coverage map against duplicate supply, wall-family quick judgment, face sorting, naming and merging laws, sandbox quick tests, a controlled experiment protocol, and an eight-slot pitfall library. Version 1.1 adds five consumer-site clearing laws; version 1.2 adds the pre-pin and proof-close loop with three-level export. Use it for assumption-to-theorem conversion and for clearing downstream consumer sites after supply lands.",
+   "governs": [
+    {
+     "lineage": "washing",
+     "zh": "洗证"
+    }
+   ],
+   "governsNote": "washing lineage per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-tail-supply",
+    "accountUpdated": "2026-11-07",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-tail-supply/SKILL.md"
+  },
+  {
+   "name": "cw-wf-dispatch",
+   "summaryZh": "把任一任务说明或战役工作流化为可直接运行的发放包：.dwf.ts 脚本、任务说明 md、README 与数据面四件套；先勘形后铸造，四族约束底座强制压底，铸前四查与记忆同步义务收尾。",
+   "summaryEn": "This SOP turns a work order or effort into an outgoing package that CreateWorkflow runs directly: a `.dwf.ts` script, an order markdown, a README, and a data face. Survey first: nothing is minted without a survey. The four-family constraint base (comment normalization, internationalization, English-facing, step-zero passes, Prop-leak prevention, cache hit-rate modes) is the forced floor, with constraints derived from six precedent packages on top. Four mint self-checks and a memory-sync duty close the sequence before handoff.",
+   "governs": [
+    {
+     "lineage": "minting",
+     "zh": "铸造"
+    }
+   ],
+   "governsNote": "minting lineage (dispatch-package minting) per repo-skills-candidates.md",
+   "version": "1.0.0",
+   "updated": "2026-11-28",
+   "source": {
+    "origin": "account-skills",
+    "account": "cw-wf-dispatch",
+    "accountUpdated": "2026-11-28",
+    "batch": "M-U16-canon-first"
+   },
+   "path": "skills/cw-wf-dispatch/SKILL.md"
+  }
+ ]
+}
