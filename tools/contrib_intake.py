@@ -401,7 +401,7 @@ def _replay_union_blast(tb, tc, kind):
         blasted = e
     if blasted is None:
         raise InstrumentError("registry_union blasted but the engine replay "
-                              "passes on kind=%s — instrument drift" % kind)
+                              "passes on kind=%s - instrument drift" % kind)
     added, _nk = _ru.extract_unique(base_lines, contrib_lines, kind)
     main_keys = set()
     for ln in base_lines:
@@ -437,13 +437,13 @@ def gate_registry(args, base_face, contrib_face, prefixes, tmpdir):
         if prefixes and not in_filter(book, prefixes):
             det["status"] = "out-of-scope"
             evidence.append("registry: kind=%s face %s sits outside the "
-                            "--paths filter — not reconciled in this run"
+                            "--paths filter - not reconciled in this run"
                             % (kind, book))
             kinds_detail[kind] = det
             continue
         if not contrib_face.has(book):
             det["status"] = "absent-in-contrib"
-            evidence.append("registry: kind=%s contrib face carries no %s — "
+            evidence.append("registry: kind=%s contrib face carries no %s - "
                             "nothing to reconcile" % (kind, book))
             kinds_detail[kind] = det
             continue
@@ -455,7 +455,7 @@ def gate_registry(args, base_face, contrib_face, prefixes, tmpdir):
         except UnicodeDecodeError:
             det["status"] = "unreadable-contrib"
             evidence.append("registry: kind=%s contrib registry face is not "
-                            "valid UTF-8 text — not mechanically "
+                            "valid UTF-8 text - not mechanically "
                             "reconcilable" % kind)
             blocked_kinds.append((kind, book))
             kinds_detail[kind] = det
@@ -469,7 +469,7 @@ def gate_registry(args, base_face, contrib_face, prefixes, tmpdir):
                                    % (book, args.base_repo))
         if base_absent:
             det["base_absent"] = True
-            evidence.append("registry: kind=%s base face carries no %s — "
+            evidence.append("registry: kind=%s base face carries no %s - "
                             "union simulated against an empty base face"
                             % (kind, book))
         tb = os.path.join(tmpdir, "book_base_%s.txt" % kind)
@@ -494,7 +494,7 @@ def gate_registry(args, base_face, contrib_face, prefixes, tmpdir):
             det["stats"] = stats
             det["added_keys"] = added_keys
             evidence.append(
-                "registry: kind=%s union dry-run zero conflict — main=%s "
+                "registry: kind=%s union dry-run zero conflict - main=%s "
                 "+ unique=%s = union=%s%s"
                 % (kind, stats.get("main"), stats.get("unique"),
                    stats.get("union"),
@@ -537,7 +537,7 @@ def gate_registry(args, base_face, contrib_face, prefixes, tmpdir):
             "evidence")
         evidence.append("registry: regeneration prescription attached "
                         "(registry_union regeneration + registry_audit "
-                        "--fix-plan + registry_fix chain) — see "
+                        "--fix-plan + registry_fix chain) - see "
                         "details.prescription")
     return {"name": "registry", "verdict": verdict, "warn_count": 0,
             "evidence": evidence, "details": details}
@@ -626,11 +626,11 @@ def gate_norm(args, contrib_face, changed, prefixes, tmpdir):
                               for f in errs[:EVIDENCE_CAP])
             more = "" if len(errs) <= EVIDENCE_CAP else \
                 " …(+%d more)" % (len(errs) - EVIDENCE_CAP)
-            evidence.append("norm: %s — %d error-level finding(s) "
+            evidence.append("norm: %s - %d error-level finding(s) "
                             "(blocking): %s%s"
                             % (rel, len(errs), shown, more))
         elif warns:
-            evidence.append("norm: %s — %d warn-level finding(s) recorded "
+            evidence.append("norm: %s - %d warn-level finding(s) recorded "
                             "(non-blocking)" % (rel, len(warns)))
     verdict = "BLOCK" if error_total else "PASS"
     if not rels:
@@ -687,24 +687,24 @@ def gate_gate_expectation(args, contrib_face, changed, tmpdir):
         review = len(r.get("review") or [])
         if verdict not in GATE4_RC_VERDICT[p.returncode]:
             raise InstrumentError(
-                "gate4 rc=%d but verdict=%r on %s — instrument contract "
+                "gate4 rc=%d but verdict=%r on %s - instrument contract "
                 "drift" % (p.returncode, verdict, rel))
         rows.append({"path": rel, "verdict": verdict, "hard": hard,
                      "review": review,
                      "header_fields": r.get("header_fields") or []})
         if verdict == "FAIL":
             blocked = True
-            evidence.append("gate4: %s — FAIL (hard=%d review=%d) — "
+            evidence.append("gate4: %s - FAIL (hard=%d review=%d) - "
                             "blocking" % (rel, hard, review))
         elif verdict == "PASS" and review == 0:
-            evidence.append("gate4: %s — PASS" % rel)
+            evidence.append("gate4: %s - PASS" % rel)
         else:
             warn_count += review
-            evidence.append("gate4: %s — %s (hard=%d review=%d) — review "
+            evidence.append("gate4: %s - %s (hard=%d review=%d) - review "
                             "items recorded (non-blocking)"
                             % (rel, verdict, hard, review))
     if not vfiles:
-        evidence.append("gate4: no changed .v faces in scope — per-file "
+        evidence.append("gate4: no changed .v faces in scope - per-file "
                         "scan skipped")
     gate7 = _gate7_precheck(args)
     evidence.extend(gate7["evidence"])
@@ -748,7 +748,7 @@ def _gate7_precheck(args):
         except subprocess.TimeoutExpired:
             details["probe"] = {"rc": None, "timed_out": True}
             blocked = True
-            evidence.append("gate7: real probe timed out — gate7 toolchain "
+            evidence.append("gate7: real probe timed out - gate7 toolchain "
                             "expectation not established (blocking)")
         except OSError as e:
             raise MissingInput("--rocq-cmd not executable: %s (%s)"
@@ -757,11 +757,11 @@ def _gate7_precheck(args):
             line = _first_line(p.stdout)
             details["probe"] = {"rc": p.returncode, "version_line": line}
             if p.returncode == 0 and line:
-                evidence.append("gate7: real probe (%s --version) rc=0 — %s"
+                evidence.append("gate7: real probe (%s --version) rc=0 - %s"
                                 % (args.rocq_cmd, line))
             else:
                 blocked = True
-                evidence.append("gate7: real probe failed rc=%s — gate7 "
+                evidence.append("gate7: real probe failed rc=%s - gate7 "
                                 "toolchain expectation not established "
                                 "(blocking)" % p.returncode)
     else:
@@ -769,11 +769,11 @@ def _gate7_precheck(args):
         state = " ".join("%s=%s" % (k, "present" if v else "absent")
                          for k, v in sorted(faces.items()))
         evidence.append("gate7: availability-only precheck (no --rocq-cmd "
-                        "given, nothing executed) — %s" % state)
+                        "given, nothing executed) - %s" % state)
         if not any(faces.values()):
             warn_count += 1
             evidence.append("gate7: probe chain wholly unavailable on this "
-                            "host — extraction expectation deferred to CI "
+                            "host - extraction expectation deferred to CI "
                             "(recorded, non-blocking)")
     return {"evidence": evidence, "blocked": blocked,
             "warn_count": warn_count, "details": details}
@@ -795,7 +795,7 @@ def gate_isolation(args, changed, book_paths):
     overlap = len(outside) + len(deleted_outside)
     evidence = []
     lane = ", ".join("'%s/'" % p for p in prefixes)
-    evidence.append("isolation: lane %s — %d changed path(s) inside, %d "
+    evidence.append("isolation: lane %s - %d changed path(s) inside, %d "
                     "outside (warning-level, non-blocking)"
                     % (lane, len(inside), overlap))
     if outside:
@@ -815,7 +815,7 @@ def gate_isolation(args, changed, book_paths):
                         "are adjudicated by gate registry"
                         % ", ".join(registry_overlap))
     if not touched and not changed["deleted"]:
-        evidence.append("isolation: empty changed surface — lane account "
+        evidence.append("isolation: empty changed surface - lane account "
                         "vacuous")
     return {"name": "isolation", "verdict": "PASS",
             "warn_count": overlap, "evidence": evidence,
@@ -918,10 +918,10 @@ def print_report(report):
             print("  " + ev)
     s = report["summary"]
     if s["verdict"] == "PASS":
-        print("CONTRIB-INTAKE VERDICT: PASS — all four gates pass "
+        print("CONTRIB-INTAKE VERDICT: PASS - all four gates pass "
               "(warnings recorded: %d)" % s["warn_total"])
     else:
-        print("CONTRIB-INTAKE VERDICT: BLOCK — blocked gates: %s (warnings "
+        print("CONTRIB-INTAKE VERDICT: BLOCK - blocked gates: %s (warnings "
               "recorded: %d) [verdict is data; exit 0]"
               % (", ".join(s["block_gates"]), s["warn_total"]))
 
@@ -1031,7 +1031,7 @@ CORE_COUNT = 1
 
 CORE_PY_V2 = CORE_PY.replace("CORE_COUNT = 1", "CORE_COUNT = 2")
 
-GAMMA_V = '''(* Gamma.v — clean node fixture for the intake selftest.
+GAMMA_V = '''(* Gamma.v - clean node fixture for the intake selftest.
    Mission.  Provide a minimal fixture that passes the gate4 comment guard.
    Dependencies.  Rocq standard library only.
    References.  rocqwash README and docs/architecture.
