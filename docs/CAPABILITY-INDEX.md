@@ -231,6 +231,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, importlib.util, io, json, os, re, sys, tempfile, time, urllib.request + in-repo `tools/ai_flavor.py` (same directory)
 - Network face: handoff face zero; http leg non-zero (default-deny: `ROCQWASH_MCP_ALLOW_NET=1` plus `ROCQWASH_LLM_ENDPOINT` / `ROCQWASH_LLM_MODEL` / `ROCQWASH_LLM_KEY`: missing any of the three refuses loudly and names the missing item; each call writes a NETRED ledger line including failures; credential values never hit disk or logs)
 - SKIP face: the 10 zh faces are disposition=human, never machine-written; handoff ingest refuses fail-loud (`rejected[]` reported as-is); without model configuration the handoff form is fully functional (the model site plays the executing-agent role)
+- MCP elicitation strategy (M-U8..U10): the `ai_flavor_apply_plan` face in `tools/mcp_server.py` carries `{identifierParam: "file", message: "...Confirm the target file of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/auto_merge.py
 - Status: [live](missing-entries supplement cast, November 20, 2026: transcribed from the live `python -I tools/auto_merge.py --help` word face (rc=0) and the module docstring, `auto_merge.py:3-30`, at HEAD `0765d671`; not a census product; the INDEX integration increment rides the census lane's own re-run)
@@ -649,6 +650,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request + in-repo `tools/_http_backoff.py`
 - Network face: non-zero (urllib.request; git subprocess token face: `push`, `ls-remote`; a subprocess-bridge token hit)
 - SKIP face: the `ROCWASH_MASK` environment variable, coq family word face (11); runs need a network window and remote repository access rights
+- MCP elicitation strategy (M-U8..U10): the `pushci_status` face in `tools/mcp_server.py` carries `{identifierParam: "repo_path", message: "...Confirm the repository pushed by this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); the default-deny net gate stays ahead of this pre-gate and never interacts with it; every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/red_dispatch.py
 - Purpose: Red-event dispatcher: routes an event file to preset actions (cooldown, state file, dry-run, and built-in `--selftest`).
@@ -683,6 +685,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, hashlib, io, json, os, shutil, subprocess, sys, tempfile + in-repo `tools/registry_union.py`
 - Network face: zero
 - SKIP face: the `ROCWASH_REGISTRY_FIX_INJECT_BLAST` environment variable, coq family word face (5)
+- MCP elicitation strategy (M-U8..U10): the `registry_fix` face in `tools/mcp_server.py` carries `{identifierParam: "project", message: "...Confirm the target _CoqProject book of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/registry_regen.py
 - Purpose: Regenerates contribution registration rows onto the merge-target line (base and contribution repos, refs, piece table, and path table parameterized).
@@ -691,6 +694,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile + in-repo `tools/registry_union.py`
 - Network face: zero
 - SKIP face: coq family word face (37)
+- MCP elicitation strategy (M-U8..U10): the `registry_regen` face in `tools/mcp_server.py` carries `{identifierParam: "out", message: "...Confirm the output directory of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/registry_union.py
 - Purpose: Three-way union merger for the registry (base/main/branch inputs; re-anchoring and kind selection parameterized).
@@ -717,6 +721,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, hashlib, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request + in-repo `tools/_http_backoff.py` and `net_probe` (retry/backoff + transport classes) via explicit sys.path injection so `python -I` is clean
 - Network face: non-zero on the staged legs; env-gated (`ROCWASH_MCP_ALLOW_NET=1`); credentials pre-flight from GH_TOKEN/GITHUB_TOKEN and ZENODO_TOKEN/ZENODO_ACCESS_TOKEN
 - SKIP face: exit 0 = dry-run plan, or stage 4 complete (chain closed); 1 = red data (non-2xx, transport failure, or drift; JSON carries the excerpt); 2 = usage; 3 = stop-gate (next layer needs verification + re-invocation); 9 = missing path/credential/handle; 111 = gated
+- MCP elicitation strategy (M-U8..U10): the `release_chain` face in `tools/mcp_server.py` carries `{identifierParam: "release_title", message: "...Confirm the release title (it pins the deterministic tag slug) of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); the elicitation gate is the OUTER pre-gate - the CLI's own `--confirm-publish`/`--deposit-id` publish stop-gates (stage 4 irreversible) stay in force behind it untouched, and the default-deny net gate stays ahead of it; every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/repair_scope.py
 - Status: [live](missing-entries supplement cast, November 20, 2026: transcribed from the live `python -I tools/repair_scope.py --help` word face (rc=0) and the module docstring, `repair_scope.py:3-32`, at HEAD `0765d671`; not a census product; the INDEX integration increment rides the census lane's own re-run; docstring range refreshed to `repair_scope.py:3-34` by the fixture-exclusion increment `supply/ris-1-fixture-guard-20261127`, which added `dir_family_exclusion` and the nested-family note to the Interface line)
@@ -811,6 +816,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, hashlib, json, os, re, sys, urllib.error, urllib.parse, urllib.request + in-repo `tools/_http_backoff.py` (retry + backoff) and `net_probe` unverifiable classes via explicit sys.path injection so `python -I` is clean
 - Network face: non-zero by subject; the live face is env-gated (`ROCWASH_MCP_ALLOW_NET=1`, else rc 111 honest skip)
 - SKIP face: exit 0 = verified (or fetched-unverified, said honestly); 1 = red data (mismatch/trap/mirror/source/fetch faces - loud, JSON still emitted); 2 = usage; 9 = output path unusable; 111 = network gated
+- MCP elicitation strategy (M-U8..U10): the `source_fetch` face in `tools/mcp_server.py` carries `{identifierParam: "url", message: "...Confirm the fetch target URL of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); the default-deny net gate stays ahead of this pre-gate and never interacts with it; every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/statement_identity.py
 
@@ -883,6 +889,7 @@ Integration note (the M-U async-task registration increment, November 29, 2026):
 - Imports: argparse, hashlib, json, os, re, sys (all standard library)
 - Network face: zero (three channels, zero hits; no network by design)
 - SKIP face: exit 0 = green terminal state (appended / duplicate-skip / dry-run / draft written); 1 = fail-loud (mismatch / missing member / unverified row / selftest vector error, zero silent skips); 2 = usage, IO, or illegal input content (a non-zip package, a malformed manifest line; refusing to read a damaged register row is not in this class); 9 = missing input or structured refusal (package / sidecar / manifest absent, register row bad JSON, ZIP64, encrypted, unknown compression method, multi-disk, over budget); write faces = the intake register file (default `docs/uplink-intake.jsonl`) plus the pr-prep `--out` file, zero other bytes in the repository tree (the shape test asserts a whole-tree checksum); `--selftest` runs 19 frozen vectors on temporary fixtures (zero writes outside the fixtures)
+- MCP elicitation strategy (M-U8..U10): the `uplink_verify` face in `tools/mcp_server.py` carries `{identifierParam: "package", message: "...Confirm the package under judgment of this run before release."}`; a `tools/call` without both control fields `confirm_token`/`confirm_identifier` is answered by the structured `elicitationRequired` challenge and released only on the verbatim identifier plus a live nonce (300 s, single use, bound to the exact call); the intake append leg stays unregistered over MCP and outside this strategy; every outcome appends one pure-fact event to the audit ledger (default `docs/elicitations.jsonl`, env `ROCQWASH_ELICITATION_LOG`; docs/mcp.md section 5b)
 
 ### tools/vacgen.py
 - Purpose: Lean vacuity probe skeleton generator with a four-layer shape-recognition engine (premise decomposition, taxonomy lookup, confidence scoring, tiered harness), including a zero-compile coverage preflight and a difficulty map (`--preflight-all`); present on disk at census time and newly added to tools/, self-described as v2 in its docstring.

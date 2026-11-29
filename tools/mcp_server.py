@@ -62,6 +62,33 @@ Exit-codes.  0 green (selftest pass, --help, stdin end of file); 1 selftest
 #   flag set is exactly the flags the target tool's registered MCP faces
 #   already expose, so no withheld write face can be formed from the
 #   task wire.
+# Protocol elicitation face (M-U8..U10): seven write-bearing faces
+#   (registry_fix, registry_regen, ai_flavor_apply_plan, release_chain,
+#   source_fetch, uplink_verify, pushci_status) carry an elicitation
+#   strategy {identifierParam, message} in their spec.  Every tools/call
+#   to a strategy face without both control fields confirm_token and
+#   confirm_identifier answers one JSON line
+#   {elicitationRequired:true, challenge, identifierParam, message}
+#   (the challenge is the in-process nonce) and appends a
+#   challenge-issued event to the audit ledger; the re-call with
+#   confirm_token = the nonce and confirm_identifier = the verbatim
+#   identifierParam value releases the original call (outcome
+#   confirmed); an unknown/expired (300 s TTL) nonce or a non-verbatim
+#   identifier is the typed ELICITATION-REFUSED error result (outcome
+#   refused-mismatch).  The nonce is single use and binds the exact
+#   (tool, arguments) pair; a repeat challenge of the same arguments
+#   inside the TTL is idempotent (same nonce, expiry refreshed).  Gate
+#   independence (M-U9): the elicitation gate is the server-side outer
+#   pre-gate in front of argument validation and the child invocation -
+#   the default-deny net gate stays ahead of it (confirm fields can
+#   never bypass ROCQWASH_MCP_ALLOW_NET) and the CLI's own
+#   confirm_publish/deposit_id stop-gates stay in force behind it; the
+#   control fields are popped before the argv build, so no child sees
+#   them.  Audit ledger (M-U10): one append-only JSONL line per outcome
+#   {ts, tool, args-digest, challenge, outcome} - pure facts, never a
+#   self-verdict - at docs/elicitations.jsonl under ROCWASH_HOME,
+#   redirectable with env ROCQWASH_ELICITATION_LOG (the suite pins it
+#   at a temporary file).
 # HTTP face detail: the listener binds 127.0.0.1 unless --http-host
 #   widens it (trusted-network-only: the endpoint performs no
 #   authentication unless ROCWASH_MCP_TOKEN is configured - then every
@@ -1494,6 +1521,14 @@ TOOL_SPECS = [
             "verdict reading and heal rounds (tools/pushci.py). Default deny: network and "
             "remote write face; requires ROCQWASH_MCP_ALLOW_NET=1."
         ),
+        "elicitation": {
+            "identifierParam": "repo_path",
+            "message": (
+                "pushci_status pushes the named local repository and watches the CI run "
+                "(a remote write face). Confirm the repository pushed by this run before "
+                "release."
+            ),
+        },
     },
     {
         "name": "capability_index",
@@ -1818,6 +1853,15 @@ TOOL_SPECS = [
             "in-memory assertions with rollback). Zero network face. The opt-in --orphan-add face "
             "is not exposed here: it is absent from the INDEX entry line transcribed above."
         ),
+        "elicitation": {
+            "identifierParam": "project",
+            "message": (
+                "registry_fix executes the registry_audit fix plan against the two registry "
+                "books and --apply rewrites the _CoqProject and order.txt books in place "
+                "(staged assertions with rollback). Confirm the target _CoqProject book of "
+                "this run before release."
+            ),
+        },
     },
     {
         "name": "registry_regen",
@@ -1867,6 +1911,14 @@ TOOL_SPECS = [
             "parameterized; dry run by default, --apply writes only under an explicit out). "
             "Zero network face; local git reads only."
         ),
+        "elicitation": {
+            "identifierParam": "out",
+            "message": (
+                "registry_regen regenerates contribution registration rows and --apply writes "
+                "them into the caller-named output directory. Confirm the output directory of "
+                "this run before release."
+            ),
+        },
     },
     {
         "name": "registry_union",
@@ -2523,6 +2575,14 @@ TOOL_SPECS = [
             "this face and is not exposed over MCP (the ledger-append "
             "face stays CLI-side)."
         ),
+        "elicitation": {
+            "identifierParam": "package",
+            "message": (
+                "uplink_verify verifies the return package zip against its declared md5 face "
+                "member by member, or renders the pull-request draft of one register row. "
+                "Confirm the package under judgment of this run before release."
+            ),
+        },
     },
     {
         "name": "i18n_translate_handoff",
@@ -2664,6 +2724,14 @@ TOOL_SPECS = [
             "default-deny direct-apply path, with the budget-cap state "
             "face) are not exposed over MCP; they stay CLI-side."
         ),
+        "elicitation": {
+            "identifierParam": "file",
+            "message": (
+                "ai_flavor_apply_plan scans and plans rewrites for one target text file (the "
+                "registered face is read-only; the apply rewrite path stays CLI-side). Confirm "
+                "the target file of this run before release."
+            ),
+        },
     },
     {
         "name": "row_render_check",
@@ -2954,6 +3022,14 @@ TOOL_SPECS = [
             "exposed here (the registered chain_graph precedent); its "
             "INDEX entry awaits its own lane."
         ),
+        "elicitation": {
+            "identifierParam": "url",
+            "message": (
+                "source_fetch fetches the named URL under the pinned sha256 verification and "
+                "writes only verified bytes to the output directory. Confirm the fetch target "
+                "URL of this run before release."
+            ),
+        },
     },
     {
         "name": "sweep_verdict",
@@ -3048,6 +3124,16 @@ TOOL_SPECS = [
             "exposed here (the registered chain_graph precedent); its "
             "INDEX entry awaits its own lane."
         ),
+        "elicitation": {
+            "identifierParam": "release_title",
+            "message": (
+                "release_chain plans and executes the issue -> GitHub Release -> Zenodo chain; "
+                "with confirm_publish the named stage runs against the live services and stage 4 "
+                "publish is irreversible (the CLI's own confirm_publish/deposit_id stop-gates "
+                "stay in force behind this confirmation). Confirm the release title (it pins the "
+                "deterministic tag slug) of this run before release."
+            ),
+        },
     },
     # ---- the numeric-probe registration increment: one exact-arithmetic
     # re-verification gate face over the landed claim-gate CLI
@@ -3842,6 +3928,240 @@ _TYPE_CHECKS = {
 }
 
 
+# ---- protocol elicitation (M-U8..U10) ----
+#
+# Seven write-bearing faces (registry_fix, registry_regen,
+# ai_flavor_apply_plan, release_chain, source_fetch, uplink_verify,
+# pushci_status) declare an elicitation strategy {identifierParam,
+# message} in their spec.  A tools/call to a strategy face is a
+# challenge - response pair: the first call without both control fields
+# confirm_token/confirm_identifier is answered with the structured
+# elicitationRequired challenge (one JSON line, the in-process nonce as
+# challenge) and a challenge-issued audit event; the re-call carrying
+# confirm_token = the nonce plus confirm_identifier = the verbatim
+# identifierParam value releases the original call (outcome confirmed);
+# an unknown or expired nonce, or a non-verbatim identifier, is the
+# typed ELICITATION-REFUSED error result (outcome refused-mismatch).
+# The nonce is single use, binds the exact (tool, arguments) pair via
+# the canonical args digest, and lives 300 s (ELICITATION_TTL_S); a
+# repeat challenge of the same arguments inside the TTL is idempotent
+# (same nonce returned, expiry refreshed).  Gate independence (M-U9):
+# this gate is the server-side outer pre-gate in front of argument
+# validation and the child invocation - it neither sets nor reads
+# ROCQWASH_MCP_ALLOW_NET (the default-deny net gate stays ahead of it)
+# and never touches release_chain's confirm_publish/deposit_id
+# stop-gates, which live in the CLI and stay as-is; the two control
+# fields are popped from the argument dict before validation and the
+# argv build, so no child can ever see them.  Audit ledger (M-U10):
+# one append-only JSONL line per outcome - ts, tool, args-digest,
+# challenge, outcome, pure facts and never a self-verdict - at
+# docs/elicitations.jsonl under ROCWASH_HOME, redirectable with env
+# ROCQWASH_ELICITATION_LOG (the suite pins it at a temporary file).
+
+ELICITATION_LOG_ENV = "ROCQWASH_ELICITATION_LOG"
+ELICITATION_TTL_S = 300
+ELICITATION_CONFIRM_FIELDS = ("confirm_token", "confirm_identifier")
+ELICITATION_LOG_PARTS = ("docs", "elicitations.jsonl")
+
+_ELICITATION_LOCK = threading.Lock()
+_ELICITATION_BY_NONCE = {}
+_ELICITATION_BY_DIGEST = {}
+
+# The typed refusal reasons (the refusal body names the token and the
+# detail, never the challenge store internals).
+_ELICITATION_REFUSAL_DETAIL = {
+    "UNKNOWN-CHALLENGE": (
+        "the confirm_token nonce is unknown for this (tool, arguments) "
+        "pair (a nonce is single use and binds exactly the challenged call)"
+    ),
+    "EXPIRED-CHALLENGE": (
+        "the confirm_token nonce is past its {0} s TTL".format(ELICITATION_TTL_S)
+    ),
+    "IDENTIFIER-MISMATCH": (
+        "confirm_identifier is not the verbatim identifierParam value of "
+        "this call"
+    ),
+    "MALFORMED-CONFIRMATION": (
+        "confirm_token and confirm_identifier must both be strings"
+    ),
+}
+
+
+def _elicitation_digest(name, arguments):
+    """Canonical digest of one gated call: the tool name plus the argument
+    set minus the two control fields.  The confirm re-call carries the
+    same argument set, so the digest binds the nonce to the original
+    call and no nonce can release a different one."""
+    payload = {
+        "tool": name,
+        "arguments": {
+            key: arguments[key]
+            for key in sorted(arguments)
+            if key not in ELICITATION_CONFIRM_FIELDS
+        },
+    }
+    blob = json.dumps(payload, sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _elicitation_prune_locked(now):
+    """Drop expired challenges from the store (caller holds the lock)."""
+    dead = [
+        nonce
+        for nonce, rec in _ELICITATION_BY_NONCE.items()
+        if rec["expires"] <= now
+    ]
+    for nonce in dead:
+        rec = _ELICITATION_BY_NONCE.pop(nonce)
+        if _ELICITATION_BY_DIGEST.get(rec["digest"]) == nonce:
+            del _ELICITATION_BY_DIGEST[rec["digest"]]
+
+
+def _elicitation_challenge(name, spec, arguments, now=None):
+    """Mint (or idempotently reuse) the in-process challenge nonce for one
+    gated call.  The same tool and the same arguments inside the TTL
+    return the same nonce with the expiry refreshed (the repeat-challenge
+    idempotence); a new argument set mints a fresh nonce.  Returns the
+    (nonce, digest) pair."""
+    if now is None:
+        now = time.time()
+    digest = _elicitation_digest(name, arguments)
+    identifier_param = spec["elicitation"]["identifierParam"]
+    with _ELICITATION_LOCK:
+        _elicitation_prune_locked(now)
+        nonce = _ELICITATION_BY_DIGEST.get(digest)
+        if nonce is not None:
+            _ELICITATION_BY_NONCE[nonce]["expires"] = now + ELICITATION_TTL_S
+            return nonce, digest
+        nonce = os.urandom(16).hex()
+        _ELICITATION_BY_NONCE[nonce] = {
+            "tool": name,
+            "digest": digest,
+            "identifier_param": identifier_param,
+            "identifier_value": arguments.get(identifier_param),
+            "expires": now + ELICITATION_TTL_S,
+        }
+        _ELICITATION_BY_DIGEST[digest] = nonce
+        return nonce, digest
+
+
+def _elicitation_release(name, spec, arguments, token, identifier, now=None):
+    """The M-U8 release law: the nonce must be known, unexpired, and bound
+    to this exact (tool, arguments) pair, and confirm_identifier must
+    equal the identifierParam value of this call verbatim.  Returns None
+    to release the original call, else the typed refusal reason token.
+    The nonce is consumed on release (single use)."""
+    if now is None:
+        now = time.time()
+    if not isinstance(token, str) or not isinstance(identifier, str):
+        return "MALFORMED-CONFIRMATION"
+    digest = _elicitation_digest(name, arguments)
+    with _ELICITATION_LOCK:
+        rec = _ELICITATION_BY_NONCE.get(token)
+        if rec is None or rec["tool"] != name or rec["digest"] != digest:
+            return "UNKNOWN-CHALLENGE"
+        if rec["expires"] <= now:
+            _elicitation_prune_locked(now)
+            return "EXPIRED-CHALLENGE"
+        expected = arguments.get(spec["elicitation"]["identifierParam"])
+        if identifier != expected:
+            return "IDENTIFIER-MISMATCH"
+        _ELICITATION_BY_NONCE.pop(token, None)
+        if _ELICITATION_BY_DIGEST.get(digest) == token:
+            del _ELICITATION_BY_DIGEST[digest]
+        return None
+
+
+def _elicitation_refusal_text(reason):
+    """The typed refusal body for one release-law failure."""
+    return (
+        "ELICITATION-REFUSED-{0}: {1}. Call this face again without the "
+        "confirm fields to receive a fresh challenge, then resend "
+        "confirm_token plus confirm_identifier (the identifierParam value "
+        "verbatim)."
+    ).format(reason, _ELICITATION_REFUSAL_DETAIL[reason])
+
+
+def _elicitation_audit_path():
+    """The audit ledger path: env override first, then
+    <ROCWASH_HOME>/docs/elicitations.jsonl; None when neither resolves
+    (the event is dropped with one stderr note, never a guessed path)."""
+    override = os.environ.get(ELICITATION_LOG_ENV, "")
+    if override:
+        return override
+    home = os.environ.get(HOME_ENV, "")
+    if home:
+        return os.path.join(home, *ELICITATION_LOG_PARTS)
+    return None
+
+
+def _elicitation_audit(name, digest, challenge, outcome):
+    """M-U10 audit ledger: one append-only JSONL line of pure facts (ts,
+    tool, args-digest, challenge, outcome); it records what happened and
+    never judges itself green.  A write failure is one stderr note (the
+    serving face never dies on the ledger), never a silent pretend."""
+    path = _elicitation_audit_path()
+    if path is None:
+        _log(
+            "elicitation audit dropped (no ledger path): tool={0} "
+            "outcome={1}".format(name, outcome)
+        )
+        return
+    event = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "tool": name,
+        "args-digest": digest,
+        "challenge": challenge,
+        "outcome": outcome,
+    }
+    try:
+        parent = os.path.dirname(path)
+        if parent and not os.path.isdir(parent):
+            os.makedirs(parent)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(event, sort_keys=True) + "\n")
+    except OSError as exc:
+        _log("elicitation audit write failed: {0!r}".format(exc))
+
+
+def _elicitation_gate(msg_id, name, spec, arguments):
+    """The M-U8 outer pre-gate shared by every strategy face.  Pops the two
+    control fields from the argument dict in place (they are protocol
+    fields, not schema properties, and must stay away from validation and
+    the argv build).  Returns None to release the original call, else the
+    tools/call response to send instead: the structured
+    elicitationRequired challenge (missing fields) or the typed refusal
+    (a confirmation that fails the release law)."""
+    strategy = spec.get("elicitation")
+    if strategy is None or not isinstance(arguments, dict):
+        return None
+    token = arguments.pop("confirm_token", None)
+    identifier = arguments.pop("confirm_identifier", None)
+    if token is None or identifier is None:
+        # No confirmation attempt (one or both control fields missing):
+        # issue or idempotently reuse the challenge.
+        nonce, digest = _elicitation_challenge(name, spec, arguments)
+        _elicitation_audit(name, digest, nonce, "challenge-issued")
+        body = {
+            "elicitationRequired": True,
+            "challenge": nonce,
+            "identifierParam": strategy["identifierParam"],
+            "message": strategy["message"],
+        }
+        return _tool_result(msg_id, json.dumps(body, sort_keys=True), False)
+    digest = _elicitation_digest(name, arguments)
+    reason = _elicitation_release(name, spec, arguments, token, identifier)
+    if reason is not None:
+        _elicitation_audit(
+            name, digest,
+            token if isinstance(token, str) else None,
+            "refused-mismatch",
+        )
+        return _tool_result(msg_id, _elicitation_refusal_text(reason), True)
+    _elicitation_audit(name, digest, token, "confirmed")
+    return None
+
+
 def _log(message):
     """Diagnostics go to stderr; stdout carries protocol lines only."""
     sys.stderr.write(message + "\n")
@@ -4144,6 +4464,16 @@ def _handle_tools_call(msg_id, params):
         arguments = {}
     if spec["net_gated"] and os.environ.get(ALLOW_NET_ENV) != "1":
         return _tool_result(msg_id, _deny_text(name), True)
+    # The elicitation outer pre-gate (M-U8): every strategy face answers
+    # the challenge first and releases the original call only on a
+    # confirmation that satisfies the release law.  It sits after the
+    # default-deny net gate (which stays the outermost server gate) and
+    # before argument validation and the child invocation; the two control
+    # fields are popped from the argument dict in place, so they never
+    # reach the schema guard or a child argv.
+    elicitation = _elicitation_gate(msg_id, name, spec, arguments)
+    if elicitation is not None:
+        return elicitation
     _validate_arguments(spec, arguments)
     home = os.environ.get(HOME_ENV, "")
     if not home:
@@ -4807,6 +5137,135 @@ def _selftest():
         and _tasks_tail("") == "",
         "the stdout tail face drifted from the 2KB bound",
     )
+
+    # V10 elicitation vectors (M-U8..U10, offline, in process, zero
+    # writes, zero sockets): the strategy-declaration law over the seven
+    # gated faces, plus the release-law walk over the challenge store
+    # with a fabricated spec and a fixed clock.  The store is module
+    # state, so the walk runs under a cleared-and-restored regime (the
+    # V5b env-block pattern) and the audit writer is never invoked (the
+    # default selftest face stays zero-write).
+    gated = [spec for spec in TOOL_SPECS if spec.get("elicitation")]
+    check(
+        "V10 gated face count",
+        sorted(spec["name"] for spec in gated)
+        == sorted([
+            "registry_fix", "registry_regen", "ai_flavor_apply_plan",
+            "pushci_status", "source_fetch", "release_chain",
+            "uplink_verify",
+        ]),
+        "the elicitation strategy face set drifted from the frozen seven",
+    )
+    for spec in gated:
+        strategy = spec["elicitation"]
+        shape_ok = (
+            isinstance(strategy, dict)
+            and strategy.get("identifierParam") in spec["schema"]["properties"]
+            and isinstance(strategy.get("message"), str)
+            and strategy["message"]
+        )
+        check(
+            "V10 strategy {0}".format(spec["name"]),
+            shape_ok,
+            "the strategy must name a schema property and carry a message",
+        )
+    saved_nonce = dict(_ELICITATION_BY_NONCE)
+    saved_digest = dict(_ELICITATION_BY_DIGEST)
+    try:
+        _ELICITATION_BY_NONCE.clear()
+        _ELICITATION_BY_DIGEST.clear()
+        fake = {
+            "name": "elicitation_selftest_face",
+            "schema": _object_schema({"target": {"type": "string"}}),
+            "elicitation": {
+                "identifierParam": "target",
+                "message": "selftest strategy",
+            },
+        }
+        args = {"target": "fixture.md"}
+        now = 1000.0
+        nonce_a, digest_a = _elicitation_challenge(
+            fake["name"], fake, args, now=now)
+        check(
+            "V10 challenge mints a nonce",
+            isinstance(nonce_a, str) and len(nonce_a) == 32,
+            "the challenge nonce must be a 32-hex in-process nonce",
+        )
+        check(
+            "V10 challenge digest binds tool and args",
+            digest_a == _elicitation_digest(fake["name"], args),
+            "the challenge digest must be the canonical args digest",
+        )
+        nonce_b, _ = _elicitation_challenge(
+            fake["name"], fake, args, now=now + 10)
+        check(
+            "V10 repeat challenge idempotent",
+            nonce_b == nonce_a,
+            "the same arguments inside the TTL must reuse the nonce",
+        )
+        rec = _ELICITATION_BY_NONCE[nonce_a]
+        check(
+            "V10 repeat challenge refreshes TTL",
+            rec["expires"] == now + 10 + ELICITATION_TTL_S,
+            "the reused challenge must carry the refreshed expiry",
+        )
+        check(
+            "V10 release wrong identifier refused",
+            _elicitation_release(
+                fake["name"], fake, args, nonce_a, "other.md",
+                now=now + 20) == "IDENTIFIER-MISMATCH",
+            "a non-verbatim identifier must be refused",
+        )
+        check(
+            "V10 release unknown nonce refused",
+            _elicitation_release(
+                fake["name"], fake, args, "de" * 16, "fixture.md",
+                now=now + 20) == "UNKNOWN-CHALLENGE",
+            "an unknown nonce must be refused",
+        )
+        check(
+            "V10 release expired nonce refused",
+            _elicitation_release(
+                fake["name"], fake, args, nonce_a, "fixture.md",
+                now=now + 10 + ELICITATION_TTL_S + 1) == "EXPIRED-CHALLENGE",
+            "a nonce past the TTL must be refused",
+        )
+        fresh, _ = _elicitation_challenge(
+            fake["name"], fake, args, now=now + 20)
+        check(
+            "V10 release verbatim identifier releases",
+            _elicitation_release(
+                fake["name"], fake, args, fresh, "fixture.md",
+                now=now + 21) is None,
+            "a known unexpired nonce with the verbatim identifier must "
+            "release the call",
+        )
+        check(
+            "V10 nonce single use",
+            _elicitation_release(
+                fake["name"], fake, args, fresh, "fixture.md",
+                now=now + 22) == "UNKNOWN-CHALLENGE",
+            "a released nonce must be consumed",
+        )
+        check(
+            "V10 nonce binds the argument set",
+            _elicitation_challenge(
+                fake["name"], fake, {"target": "elsewhere.md"},
+                now=now + 23)[0] != fresh,
+            "a different argument set must mint a fresh nonce",
+        )
+        check(
+            "V10 refusal bodies are typed",
+            all(_elicitation_refusal_text(reason).startswith(
+                "ELICITATION-REFUSED-{0}:".format(reason))
+                for reason in _ELICITATION_REFUSAL_DETAIL),
+            "every refusal body must carry its typed token",
+        )
+    finally:
+        _ELICITATION_BY_NONCE.clear()
+        _ELICITATION_BY_DIGEST.clear()
+        _ELICITATION_BY_NONCE.update(saved_nonce)
+        _ELICITATION_BY_DIGEST.update(saved_digest)
 
     if failures:
         for line in failures:

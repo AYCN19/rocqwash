@@ -163,14 +163,43 @@ Probes (zero network; probes 1-6 run one session in order, probe 7 is a
   9  release_chain offline dry-run face under the gate (the face vector
      of the v2-B audit-line increment, the offline face only): a separate
      session with ROCQWASH_MCP_ALLOW_NET=1 calls release_chain
-     {"issue": 7, "release_title": ..., "assets": <tmp dir>} without
-     confirm_publish -> exit code: 0 with the dry-run plan face (the
+     {"issue": 7, "release_title": ..., "assets": <tmp dir>}; the call
+     without the confirm fields is answered by the M-U8 elicitation
+     challenge first (the outer pre-gate, the net opt-in does not skip
+     it), the re-call with confirm_token = the nonce and
+     confirm_identifier = the release_title value verbatim releases the
+     original call -> exit code: 0 with the dry-run plan face (the
      dry_run schema default true keeps the face offline; zero network,
-     "zero calls sent"; no publish face is exercised by this suite)
+     "zero calls sent"; the CLI's own confirm_publish/deposit_id
+     stop-gates stay in force behind the released outer gate - the
+     release carries no confirm_publish, so no publish face is exercised
+     by this suite)
+  12 elicitation confirmation-token face (M-U8..U10): one interactive
+     session calls registry_fix on a temporary fixture (empty fix plan,
+     two books, minimal dry-run form) and walks the challenge - response
+     law: no confirm fields -> the structured elicitationRequired
+     challenge {elicitationRequired:true, challenge, identifierParam,
+     message}; the immediate repeat of the same arguments -> the same
+     structure with the same nonce (the repeat-challenge idempotence);
+     confirm with a wrong identifier -> the typed
+     ELICITATION-REFUSED-IDENTIFIER-MISMATCH error; confirm with the
+     nonce and the verbatim project value -> the release (exit code: 0
+     with the rocqwash-registry-fix/1 dry-run report); a second
+     confirmation attempt with the consumed nonce -> the typed
+     ELICITATION-REFUSED-UNKNOWN-CHALLENGE error (single use); a
+     net-gated strategy face (pushci_status) called with fabricated
+     confirm fields but without the ALLOW_NET opt-in keeps the default
+     deny (M-U9: the confirm fields cannot bypass the net gate); the
+     audit ledger at the env-pinned temporary path carries the three
+     outcomes (challenge-issued / confirmed / refused-mismatch), each
+     line exactly the five fact fields ts/tool/args-digest/challenge/
+     outcome, pure facts and no self-verdict (M-U10)
 
 Dependencies.  Python 3 stdlib only; the server and every called CLI are
-  stdlib-only; probes 4a/4b/4c/4f and probe 9 run selftest faces or
-  temporary fixtures only; no repository byte is written; zero network.
+  stdlib-only; probes 4a/4b/4c/4f, probe 9 and probe 12 run selftest faces
+  or temporary fixtures only; the elicitation audit ledger is env-pinned
+  at a temporary file (ROCQWASH_ELICITATION_LOG, M-U10) so no repository
+  byte is written; zero network.
 
 Evidence.  Every probe asserts a first-hand response line from the child
   server on this machine; nothing is inferred from source reading.
@@ -482,11 +511,21 @@ MEMORY_FIXTURE_CLEAN_ID = "mcp-face-clean-project"
 MEMORY_FIXTURE_FAKE_VALUE = "FIXTURE0000000000000000000000000000"
 
 
+_ELICITATION_LOG_PATH = None  # pinned by main() once the tmp root exists
+
+
 def _child_env():
-    """Child environment shared by every server invocation."""
+    """Child environment shared by every server invocation.  The M-U10
+    audit ledger rides the temporary file pin (ROCQWASH_ELICITATION_LOG)
+    so an elicitation event can never land in the real docs/ tree during
+    a suite run."""
     env = dict(os.environ)
     env["ROCQWASH_HOME"] = REPO
     env.pop("ROCQWASH_MCP_ALLOW_NET", None)  # probe 5 exercises default deny
+    if _ELICITATION_LOG_PATH:
+        env["ROCQWASH_ELICITATION_LOG"] = _ELICITATION_LOG_PATH
+    else:
+        env.pop("ROCQWASH_ELICITATION_LOG", None)
     return env
 
 
@@ -599,8 +638,10 @@ def _make_ledgers(tmp):
 
 
 def main():
+    global _ELICITATION_LOG_PATH
     fails = []
     tmp = tempfile.mkdtemp(prefix="t_mcp_face_")
+    _ELICITATION_LOG_PATH = os.path.join(tmp, "elicitations.jsonl")
     try:
         fa, fb, jf, mf = _make_ledgers(tmp)
         # synthetic offline fixtures for the v2-B audit-line probes: one
@@ -1486,48 +1527,276 @@ def main():
 
         # Probe 9: release_chain offline dry-run face under the gate (the
         # v2-B audit-line registration increment's face vector, the
-        # offline face only): a separate allow-net session, one call
-        # without confirm_publish on temporary fixtures, the dry_run
-        # schema default true keeps the face at the plan (zero network,
-        # "zero calls sent"); no publish face is exercised by this suite.
-        rc_requests = [
-            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-             "params": {"protocolVersion": "2024-11-05",
-                        "capabilities": {},
-                        "clientInfo": {"name": "t_mcp_face"}}},
-            {"jsonrpc": "2.0", "method": "notifications/initialized"},
-            {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-             "params": {"name": "release_chain",
-                        "arguments": {"issue": 7,
-                                      "release_title": "Fixture Release",
-                                      "assets": rc_assets}}},
-        ]
-        rc_payload = "".join(
-            (r if isinstance(r, str) else json.dumps(r)) + "\n"
-            for r in rc_requests
-        )
-        rc_run = subprocess.run(
-            [sys.executable, "-I", "-X", "utf8", "-B", SERVER],
-            input=rc_payload.encode("utf-8"),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            cwd=REPO, env=gated_env, timeout=120,
-        )
-        rc_lines = []
-        for raw in rc_run.stdout.decode("utf-8", errors="replace") \
-                .splitlines():
-            raw = raw.strip()
-            if raw:
-                rc_lines.append(json.loads(raw))
-        p2 = _by_id(rc_lines, 2)
-        p2_text = _result_text(p2)
-        if not p2 or p2.get("result", {}).get("isError"):
-            fails.append("probe9 release_chain dry-run should not be an "
-                         "error\n%s" % p2_text)
-        elif "exit code: 0" not in p2_text \
-                or "rocqwash-release-chain/1" not in p2_text \
-                or "zero calls sent" not in p2_text:
-            fails.append("probe9 release_chain exit 0 + offline dry-run "
-                         "plan face missing\n%s" % p2_text)
+        # offline face only): a separate allow-net interactive session,
+        # one call without confirm_publish on temporary fixtures.  The
+        # M-U8 elicitation pre-gate answers first (the net opt-in does
+        # not skip it); the re-call with confirm_token = the nonce and
+        # confirm_identifier = the release_title value verbatim releases
+        # the original call, the dry_run schema default true keeps the
+        # face at the plan (zero network, "zero calls sent"), and the
+        # release carries no confirm_publish, so the CLI's own
+        # confirm_publish/deposit_id stop-gates stay in force behind the
+        # released outer gate (M-U9: no publish face is exercised by
+        # this suite).
+        rc_proc, rc_call = _interactive_session(gated_env)
+        try:
+            rc_call({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                     "params": {"protocolVersion": "2024-11-05",
+                                "capabilities": {},
+                                "clientInfo": {"name": "t_mcp_face"}}},
+                   deadline_s=60)
+            rc_call({"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    deadline_s=10)
+            rc_args = {"issue": 7,
+                       "release_title": "Fixture Release",
+                       "assets": rc_assets}
+            p2 = rc_call({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                          "params": {"name": "release_chain",
+                                     "arguments": dict(rc_args)}},
+                         deadline_s=90)
+            p2_text = _result_text(p2)
+            p2_body = _json_text(p2)
+            if p2_body is None or not p2_body.get("elicitationRequired"):
+                fails.append("probe9 release_chain without confirm fields "
+                             "should be answered by the M-U8 elicitation "
+                             "challenge first\n%s" % p2_text)
+            else:
+                if p2_body.get("identifierParam") != "release_title":
+                    fails.append("probe9 the challenge should name the "
+                                 "release_title identifierParam\n%s" % p2_text)
+                challenge_nonce = p2_body.get("challenge")
+                p3 = rc_call({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                              "params": {"name": "release_chain",
+                                         "arguments": dict(
+                                             rc_args,
+                                             confirm_token=challenge_nonce,
+                                             confirm_identifier="Fixture "
+                                                 "Release")}},
+                             deadline_s=90)
+                p3_text = _result_text(p3)
+                if not p3 or p3.get("result", {}).get("isError"):
+                    fails.append("probe9 release_chain dry-run should not "
+                                 "be an error after the confirmation "
+                                 "release\n%s" % p3_text)
+                elif "exit code: 0" not in p3_text \
+                        or "rocqwash-release-chain/1" not in p3_text \
+                        or "zero calls sent" not in p3_text:
+                    fails.append("probe9 release_chain exit 0 + offline "
+                                 "dry-run plan face missing after the "
+                                 "release\n%s" % p3_text)
+        finally:
+            try:
+                rc_proc.stdin.close()
+            except OSError:
+                pass
+            rc_proc.wait(timeout=30)
+
+        # Probe 12: the elicitation confirmation-token face (M-U8..U10),
+        # one interactive session, everything on temporary fixtures: the
+        # registry_fix dry-run form (empty fix plan, two books) walks the
+        # challenge - response law end to end, the M-U9 net-gate
+        # independence rides a pushci_status call with fabricated confirm
+        # fields (the default deny must stay), and the M-U10 audit
+        # ledger is read back from the env-pinned temporary file.
+        # (Label probe12: probe11 is the standing M-U7 timeout block
+        # above.)
+        e_tmp = tempfile.mkdtemp(prefix="t_mcp_face_elic_")
+        try:
+            e_order = os.path.join(e_tmp, "order.txt")
+            e_project = os.path.join(e_tmp, "_CoqProject")
+            with open(e_order, "w", encoding="utf-8") as h:
+                h.write("ToyA.v#R3-ffffff\n")
+            with open(e_project, "w", encoding="utf-8") as h:
+                h.write("-Q src Toy\n")
+            e_plan = os.path.join(e_tmp, "plan.json")
+            with open(e_plan, "w", encoding="utf-8") as h:
+                json.dump({
+                    "schema": "rocqwash-registry-audit/1",
+                    "mode": "files",
+                    "inputs": {"order": e_order, "project": e_project},
+                    "sections": {"duplicates": [], "anchors": [],
+                                 "orphans": []},
+                    "fix_plan": {"dedup": [], "reanchor": [], "orphan": [],
+                                 "unresolvable": []},
+                }, h)
+            e_args = {"audit_json": e_plan, "order": e_order,
+                      "project": e_project}
+            e_proc, e_call = _interactive_session(_child_env())
+            try:
+                e_call({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                        "params": {"protocolVersion": "2024-11-05",
+                                   "capabilities": {},
+                                   "clientInfo": {"name": "t_mcp_face"}}},
+                       deadline_s=60)
+                e_call({"jsonrpc": "2.0",
+                        "method": "notifications/initialized"}, deadline_s=10)
+
+                def _e_call(req_id, arguments):
+                    return e_call({"jsonrpc": "2.0", "id": req_id,
+                                   "method": "tools/call",
+                                   "params": {"name": "registry_fix",
+                                              "arguments": arguments}},
+                                  deadline_s=90)
+
+                # e1: no confirm fields -> the structured challenge.
+                e1 = _e_call(2, dict(e_args))
+                e1_body = _json_text(e1)
+                if e1_body is None:
+                    fails.append("probe12 registry_fix without confirm "
+                                 "fields should carry the structured "
+                                 "elicitationRequired challenge\n%s"
+                                 % _result_text(e1))
+                    e1_body = {}
+                if sorted(e1_body.keys()) != ["challenge", "elicitationRequired",
+                                              "identifierParam", "message"]:
+                    fails.append("probe12 the challenge structure must be "
+                                 "exactly {elicitationRequired, challenge, "
+                                 "identifierParam, message}\n%s"
+                                 % json.dumps(e1_body))
+                if e1_body.get("elicitationRequired") is not True \
+                        or e1_body.get("identifierParam") != "project" \
+                        or not e1_body.get("message"):
+                    fails.append("probe12 the challenge must name the "
+                                 "project identifierParam with a non-empty "
+                                 "strategy message\n%s" % json.dumps(e1_body))
+                e_nonce = e1_body.get("challenge", "")
+                if not (isinstance(e_nonce, str) and len(e_nonce) == 32
+                        and all(c in "0123456789abcdef" for c in e_nonce)):
+                    fails.append("probe12 the challenge must be the 32-hex "
+                                 "in-process nonce\n%s" % repr(e_nonce))
+
+                # e2: the immediate repeat of the same arguments is the
+                # repeat-challenge idempotence (same structure, same
+                # nonce, TTL refreshed server-side).
+                e2 = _e_call(3, dict(e_args))
+                e2_body = _json_text(e2) or {}
+                if sorted(e2_body.keys()) != sorted(e1_body.keys()) \
+                        or e2_body != e1_body:
+                    fails.append("probe12 the repeat challenge of the same "
+                                 "arguments must be idempotent (same "
+                                 "structure, same nonce)\n%s vs %s"
+                                 % (json.dumps(e1_body), json.dumps(e2_body)))
+
+                # e3: a confirmation with a wrong identifier is the typed
+                # IDENTIFIER-MISMATCH refusal (nonce stays unconsumed).
+                e3 = _e_call(4, dict(e_args, confirm_token=e_nonce,
+                                     confirm_identifier="D:/elsewhere/"
+                                         "_CoqProject"))
+                e3_text = _result_text(e3)
+                if not e3 or not e3.get("result", {}).get("isError") \
+                        or not e3_text.startswith(
+                            "ELICITATION-REFUSED-IDENTIFIER-MISMATCH:"):
+                    fails.append("probe12 a wrong confirm_identifier should "
+                                 "be the typed IDENTIFIER-MISMATCH "
+                                 "refusal\n%s" % e3_text)
+
+                # e4: the verbatim identifier plus the nonce releases the
+                # original call -> the dry-run report face.
+                e4 = _e_call(5, dict(e_args, confirm_token=e_nonce,
+                                     confirm_identifier=e_project))
+                e4_text = _result_text(e4)
+                if not e4 or e4.get("result", {}).get("isError") \
+                        or "exit code: 0" not in e4_text \
+                        or "rocqwash-registry-fix/1" not in e4_text:
+                    fails.append("probe12 the confirmation with the verbatim "
+                                 "identifier should release the original "
+                                 "call to the dry-run report face\n%s"
+                                 % e4_text)
+
+                # e5: the nonce is single use - replaying it is the typed
+                # UNKNOWN-CHALLENGE refusal.
+                e5 = _e_call(6, dict(e_args, confirm_token=e_nonce,
+                                     confirm_identifier=e_project))
+                e5_text = _result_text(e5)
+                if not e5 or not e5.get("result", {}).get("isError") \
+                        or not e5_text.startswith(
+                            "ELICITATION-REFUSED-UNKNOWN-CHALLENGE:"):
+                    fails.append("probe12 replaying a consumed nonce should "
+                                 "be the typed UNKNOWN-CHALLENGE refusal "
+                                 "(single use)\n%s" % e5_text)
+
+                # e6: M-U9 net-gate independence - a net-gated strategy
+                # face called with fabricated confirm fields but without
+                # the ALLOW_NET opt-in keeps the default deny; the confirm
+                # fields can never bypass the net gate (the elicitation
+                # gate sits behind it and never sets or reads the env).
+                e6 = e_call({"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                             "params": {"name": "pushci_status",
+                                        "arguments": {"repo_path": e_tmp,
+                                                      "confirm_token":
+                                                          "ab" * 16,
+                                                      "confirm_identifier":
+                                                          e_tmp}}},
+                            deadline_s=30)
+                e6_text = _result_text(e6)
+                if not e6 or not e6.get("result", {}).get("isError") \
+                        or "ROCQWASH_MCP_ALLOW_NET" not in e6_text:
+                    fails.append("probe12 pushci_status with confirm fields "
+                                 "but without the ALLOW_NET opt-in must keep "
+                                 "the default deny (M-U9 net-gate "
+                                 "independence)\n%s" % e6_text)
+            finally:
+                try:
+                    e_proc.stdin.close()
+                except OSError:
+                    pass
+                e_proc.wait(timeout=30)
+
+            # e7: M-U10 audit ledger - the env-pinned temporary file
+            # carries the three outcomes of the walk above, every line
+            # exactly the five fact fields (ts/tool/args-digest/challenge/
+            # outcome), pure facts and no self-verdict field.
+            e_events = []
+            with open(_ELICITATION_LOG_PATH, "r", encoding="utf-8") as h:
+                for raw in h:
+                    raw = raw.strip()
+                    if raw:
+                        e_events.append(json.loads(raw))
+            e_outcomes = {}
+            for event in e_events:
+                if sorted(event.keys()) != ["args-digest", "challenge",
+                                            "outcome", "tool", "ts"]:
+                    fails.append("probe12 every audit event must carry "
+                                 "exactly the five fact fields ts/tool/"
+                                 "args-digest/challenge/outcome (M-U10 "
+                                 "pure facts, no self-verdict)\n%s"
+                                 % json.dumps(event))
+                    break
+                e_outcomes[event["outcome"]] = e_outcomes.get(
+                    event["outcome"], 0) + 1
+            for outcome in ("challenge-issued", "confirmed",
+                            "refused-mismatch"):
+                if e_outcomes.get(outcome, 0) < 1:
+                    fails.append("probe12 the audit ledger must carry at "
+                                 "least one %s event (observed: %s)"
+                                 % (outcome, json.dumps(e_outcomes)))
+            # The shared suite ledger also carries probe 9's release_chain
+            # dance (the env pin covers every child session); every event
+            # must name one of the seven strategy faces, the registry_fix
+            # events of this walk must all be present, and the registry_fix
+            # walk shares one canonical args-digest across its events.
+            e_gated = {"registry_fix", "registry_regen",
+                       "ai_flavor_apply_plan", "pushci_status",
+                       "source_fetch", "release_chain", "uplink_verify"}
+            if not e_events or any(ev.get("tool") not in e_gated
+                                   for ev in e_events):
+                fails.append("probe12 every audit event must name one of "
+                             "the seven strategy faces\n%s"
+                             % json.dumps(e_events[:3]))
+            e_fix_events = [ev for ev in e_events
+                            if ev.get("tool") == "registry_fix"]
+            if not e_fix_events:
+                fails.append("probe12 the registry_fix walk must leave "
+                             "audit events in the ledger")
+            else:
+                e_fix_digests = {ev.get("args-digest")
+                                 for ev in e_fix_events}
+                if len(e_fix_digests) != 1:
+                    fails.append("probe12 the registry_fix walk shares one "
+                                 "canonical args-digest across its events "
+                                 "(observed %d)" % len(e_fix_digests))
+        finally:
+            shutil.rmtree(e_tmp, ignore_errors=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1911,7 +2180,7 @@ def main():
         for line in fails:
             sys.stderr.write("T_MCP_FACE FAIL %s\n" % line)
         return 1
-    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (11 probe groups, "
+    sys.stdout.write("T-MCP-FACE SUITE SHELL PASS (12 probe groups, "
                      "%d capabilities, 20 live-call spot checks)\n"
                      % len(EXPECTED_TOOLS))
     return 0
